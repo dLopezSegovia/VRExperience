@@ -78,7 +78,7 @@ namespace SameShore
             Transform t = _panel.transform;
             t.localScale = Vector3.one * k;
             if (desk || hand == null)
-                t.position = head.position + head.rotation * new Vector3(0.36f, -0.24f, 0.8f) * k;   // lower right, clear of the objectives
+                t.position = head.position + head.rotation * new Vector3(0.52f, -0.36f, 0.85f) * k;   // lower right corner, clear of the objectives and subtitles
             else
                 t.position = hand.position + (Vector3.up * 0.15f + head.right * -0.02f) * k;
             Vector3 away = t.position - head.position;

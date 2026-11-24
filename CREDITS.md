@@ -58,3 +58,24 @@ roughness → mapa metallic/smoothness de URP) y se guardaron en `Assets/SameSho
 - Texturas `hawksbill.*` en `Assets/3D Models/textures`: el modelo al que pertenecen no está en el
   repositorio, así que no se usan. No consta su origen ni su licencia.
 - Fuente LiberationSans (TextMesh Pro): SIL Open Font License.
+
+## Renovación visual (rama `feature/visual-overhaul-quest3`, 24-11-2026)
+
+Modelos nuevos aportados por el equipo (`ModelosNuevos VR`), preparados con `Tools/Blender/process_new_models.py`
+y guardados en `Assets/SameShore/Art/Models/New/`:
+
+| Modelo | Uso | Autor / origen | Licencia |
+|---|---|---|---|
+| *Model 50A - Hawksbill Sea Turtle* | La cría (jugador), sus hermanas del nido y la cría de la foto | DigitalLife3D, https://sketchfab.com/3d-models/model-50a-hawksbill-sea-turtle-e69458ef8176402d919df421e444da86 | **CC BY-NC 4.0** (atribución, no comercial) |
+| *Seagull* | Gaviotas (posadas, ataques, final) | kenchoo, https://sketchfab.com/3d-models/seagull-1d3b3cea037f4fb3bc9fbd72013bb94a | **CC BY-NC-SA 4.0** (atribución, no comercial, compartir igual: la versión modificada se distribuye con la misma licencia) |
+| Humano (`UCYNCGX3HB4PNVXGKHHKI5C9B`) | Cuerpo del jugador en primera persona y "el gigante" del Acto II | RigModels.com | **Uso personal / estudiantes**; cualquier uso comercial requiere licencia Premium de RigModels |
+| *Beach kit* (Rodin) | Tumbona, sombrilla, nevera, radio (boombox) y pelota de playa | Generado con Rodin (Hyper3D) por el equipo | Según los términos de la cuenta de Rodin del equipo |
+
+Modificaciones propias: escala y orientación, decimación (humano 60k → 20k triángulos; radio, nevera y tumbona
+reducidas a 5-7k), **rig de 15 huesos y pesos automáticos para el humano** (el original no tenía esqueleto), pose de
+reposo de la tortuga tomada de su ciclo de nado (aletas extendidas para reptar), eliminación de la córnea
+transparente, nuevos materiales y UV proyectadas para el kit (solo la radio traía textura propia).
+El ejecutable `Animate3D.exe` que venía con el humano **no se ha usado ni ejecutado**.
+
+Texturas nuevas generadas por el constructor (sin terceros): arena seca, de duna, húmeda y franja de guijarros/roca
+(a partir de las texturas CC0 de Poly Haven que ya estaban en el proyecto), rayas de la sombrilla, la tumbona y la pelota.

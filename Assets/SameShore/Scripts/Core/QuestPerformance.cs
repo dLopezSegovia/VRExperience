@@ -19,8 +19,19 @@ namespace SameShore
 
         public static float AppliedRefreshRate { get; private set; }
 
+        [Tooltip("Cull distance (m) of the SmallDetail layer (shells, pebbles, seaweed, grass tufts).")]
+        [SerializeField] private float smallDetailCullDistance = 35f;
+        const int SmallDetailLayer = 20;
+
         void Start()
         {
+            foreach (var cam in FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                var d = new float[32];
+                d[SmallDetailLayer] = smallDetailCullDistance;
+                cam.layerCullDistances = d;
+                cam.layerCullSpherical = true;
+            }
             if (DesktopTestingMode.Active) return;
             try
             {

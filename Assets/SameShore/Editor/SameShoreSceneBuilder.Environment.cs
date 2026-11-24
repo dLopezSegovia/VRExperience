@@ -70,7 +70,7 @@ namespace SameShore.EditorTools
             var dry = MakeLayer("SS_DrySand", dryTex, sandN, 3.3f, 0.04f, Vector2.zero);
             // dug / heaped sand (nest mound, pail fill) uses the same sand, a touch moister, so it melts into the beach
             M["SandFill"].SetTexture("_BaseMap", dryTex);
-            M["SandFill"].SetColor("_BaseColor", new Color(0.9f, 0.86f, 0.8f));
+            M["SandFill"].SetColor("_BaseColor", new Color(0.97f, 0.95f, 0.91f));
             M["SandFill"].SetTexture("_BumpMap", sandN);
             M["SandFill"].EnableKeyword("_NORMALMAP");
             var ripple = MakeLayer("SS_RippleSand", Graded("SandRipple", aerD, new Color(1.0f, 0.97f, 0.9f), 0.85f), aerN, 7.5f, 0.03f, new Vector2(1.3f, 0.7f));
@@ -257,6 +257,53 @@ namespace SameShore.EditorTools
             if (bin != null) ContactBlob(bin, 0.7f, 0.7f, 0.5f);
             var fw = _env.Find("FireworksZone/Battery");
             if (fw != null) ContactBlob(fw, 0.5f, 0.5f, 0.5f);
+        }
+
+        // ================================================================== Quest optimisation pass
+        public const int SmallDetailLayer = 20;
+
+        static void EnsureLayer(int index, string name)
+        {
+            var tm = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+            var layers = tm.FindProperty("layers");
+            var e = layers.GetArrayElementAtIndex(index);
+            if (e.stringValue != name) { e.stringValue = name; tm.ApplyModifiedPropertiesWithoutUndo(); }
+        }
+
+        /// <summary>
+        /// Everything that never moves is batched statically (fewer draw calls on Quest); small dressing (shells,
+        /// pebbles, seaweed, grass tufts) goes to the SmallDetail layer, culled beyond ~35 m at runtime
+        /// (QuestPerformance), so the far side of the cove does not draw hundreds of tiny meshes.
+        /// </summary>
+        static void OptimizeStatic()
+        {
+            EnsureLayer(SmallDetailLayer, "SmallDetail");
+            int statics = 0, small = 0;
+            void Static(Transform root, bool recurse = true)
+            {
+                if (root == null) return;
+                foreach (var t in recurse ? root.GetComponentsInChildren<Transform>(true) : new[] { root })
+                {
+                    if (t.GetComponent<Rigidbody>() != null) continue;
+                    GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic);
+                    statics++;
+                }
+            }
+            foreach (var n in new[] { "Decor", "TurtleCorridor", "ShoreDetails", "DistantHotel" }) Static(_env.Find(n));
+            var ls = _env.Find("LightString");
+            if (ls != null)
+                foreach (Transform c in ls)
+                    if (c.name.StartsWith("LightPost") || c.name == "Lashing" || c.name == "PoleCap") Static(c, false);
+            foreach (var r in _env.GetComponentsInChildren<Renderer>(true))
+            {
+                string n = r.gameObject.name;
+                if (n == "Shell" || n == "Pebble" || n == "Seaweed" || n.StartsWith("DuneGrass") || r.transform.parent != null && r.transform.parent.name.StartsWith("DuneGrass"))
+                {
+                    r.gameObject.layer = SmallDetailLayer;
+                    small++;
+                }
+            }
+            Debug.Log($"[SameShore] optimisation: {statics} static-batched objects, {small} small details on layer {SmallDetailLayer}");
         }
 
         // ================================================================== night depth

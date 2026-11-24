@@ -789,6 +789,9 @@ namespace SameShore
             _end.Follow.follow = false;
             _endTitle = _end.AddText("", 1.1f, new Vector2(0, 0.42f), new Vector2(1.6f, 0.2f), title, FontStyles.Bold);
             _endBody = _end.AddText("", 0.42f, new Vector2(0, 0.06f), new Vector2(1.62f, 0.5f), new Color(0.9f, 0.92f, 0.95f));
+            // attribution required by the CC BY-NC(-SA) 3D models (see CREDITS.md)
+            _end.AddText("Models: \"Model 50A - Hawksbill Sea Turtle\" by DigitalLife3D (CC BY-NC 4.0) · \"Seagull\" by kenchoo (CC BY-NC-SA 4.0) · human by RigModels.com · Poly Haven (CC0)",
+                         0.2f, new Vector2(0, -0.56f), new Vector2(1.66f, 0.06f), new Color(0.6f, 0.65f, 0.7f));
 
             _pause = UIPanel.Create("PauseMenu", new Vector2(0.86f, 1.1f), 1.3f);
             _pause.Follow.follow = false;

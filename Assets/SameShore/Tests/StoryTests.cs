@@ -647,11 +647,28 @@ namespace SameShore.Tests
             Object.DontDestroyOnLoad(t.gameObject);
             yield return ClickButton("Human Experience");
             yield return SkipStoryUntil(HumanReady, 90f);
+            // visual overhaul: reference views from the human's eyes (new gull and beach kit, the lit route at night)
+            yield return new WaitForSeconds(2f);
+            Seagull nearGull = null;
+            foreach (var g in Object.FindObjectsByType<Seagull>(FindObjectsSortMode.None))
+                if (nearGull == null || (g.transform.position - PlayerRig.Head.position).sqrMagnitude < (nearGull.transform.position - PlayerRig.Head.position).sqrMagnitude) nearGull = g;
+            if (nearGull != null) { yield return AimAt(nearGull.transform.position); yield return new WaitForSeconds(0.5f); SaveView("00_gull_from_the_chair.png"); }
+            bool routeShot = false;
             var director = Director;
             int skips = 0;
             float end = Time.realtimeSinceStartup + 400f;
             while (FindButton("Continue as the hatchling") == null && Time.realtimeSinceStartup < end)
             {
+                if (!routeShot && F<BeachLog>().LightsInstalled && F<LightGarland>().LightsOn && Obj.Current != null && Obj.Current.Id == "lamp" && ScreenFader.Instance.Alpha < 0.05f)
+                {
+                    routeShot = true;
+                    var gar = F<LightGarland>();
+                    yield return AimAt(gar.Hooks[gar.Hooks.Length / 2].position);
+                    yield return new WaitForSeconds(0.5f);
+                    SaveView("07b_route_framed_by_lights_human.png");
+                    yield return AimAt(F<NestController>().transform.position);
+                    SaveView("07c_towards_the_nest_human.png");
+                }
                 if (Obj.Running && Obj.Current != null && ScreenFader.Instance.Alpha < 0.05f)
                 {
                     string id = Obj.Current.Id;

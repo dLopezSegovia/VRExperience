@@ -80,6 +80,7 @@ namespace SameShore.EditorTools
             AddContactShadows();
             WireSystems(systems, nest, props, footprints, gulls, audio, story);
 
+            OptimizeStatic();
             EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
             EditorSceneManager.SaveScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
             AddToBuildSettings();
