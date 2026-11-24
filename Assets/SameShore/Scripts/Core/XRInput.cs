@@ -29,6 +29,19 @@ namespace SameShore
             }
         }
 
+        /// <summary>
+        /// The hatchling: each axis from whichever stick pushes it more, so one stick can crawl while the other
+        /// turns (AnyStick would pick a single stick and drop the other's input).
+        /// </summary>
+        public static Vector2 TurtleStick
+        {
+            get
+            {
+                Vector2 l = LeftStick, r = RightStick;
+                return new Vector2(Mathf.Abs(l.x) >= Mathf.Abs(r.x) ? l.x : r.x, Mathf.Abs(l.y) >= Mathf.Abs(r.y) ? l.y : r.y);
+            }
+        }
+
         public static bool TriggerDown(Hand h) =>
             OVRInput.GetDown(h == Hand.Left ? OVRInput.Button.PrimaryIndexTrigger : OVRInput.Button.SecondaryIndexTrigger)
             || (h == Hand.Right && KeyDown(KeyId.F));

@@ -165,7 +165,7 @@ public class TurtleController : MonoBehaviour
     {
         float dt = Time.deltaTime;
         ElapsedTime += dt;
-        Vector2 stick = XRInput.AnyStick;
+        Vector2 stick = XRInput.TurtleStick;
 
         CheckZones();
         if (!enabled) return; // la zona Goal nos puede haber apagado
@@ -330,7 +330,7 @@ public class TurtleController : MonoBehaviour
         if (inTrap)
         {
             if (!_inTrap) TimesStuck++;
-            if (_strokeTime < _strokeLen || Mathf.Abs(XRInput.AnyStick.y) > strokeThreshold) _trapTime += Time.deltaTime;
+            if (_strokeTime < _strokeLen || Mathf.Abs(XRInput.TurtleStick.y) > strokeThreshold) _trapTime += Time.deltaTime;
             if (_trapTime > trapEscapeTime) _speedMultiplier = Mathf.Max(_speedMultiplier, 0.8f);
         }
         else if (_inTrap)

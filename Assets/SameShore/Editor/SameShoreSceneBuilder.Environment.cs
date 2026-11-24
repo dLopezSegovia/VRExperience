@@ -66,7 +66,13 @@ namespace SameShore.EditorTools
             Texture2D sandN = Tex("Assets/Textures/Sand2/sand_03_nor_gl_1k.exr");
             Texture2D aerD = Tex("Assets/Textures/Sand1/aerial_beach_01_diff_1k.jpg");
             Texture2D aerN = Tex("Assets/Textures/Sand1/aerial_beach_01_nor_gl_1k.exr");
-            var dry = MakeLayer("SS_DrySand", Graded("SandDry", sandD, new Color(1.04f, 1.0f, 0.93f), 0.92f), sandN, 3.3f, 0.04f, Vector2.zero);
+            var dryTex = Graded("SandDry", sandD, new Color(1.04f, 1.0f, 0.93f), 0.92f);
+            var dry = MakeLayer("SS_DrySand", dryTex, sandN, 3.3f, 0.04f, Vector2.zero);
+            // dug / heaped sand (nest mound, pail fill) uses the same sand, a touch moister, so it melts into the beach
+            M["SandFill"].SetTexture("_BaseMap", dryTex);
+            M["SandFill"].SetColor("_BaseColor", new Color(0.9f, 0.86f, 0.8f));
+            M["SandFill"].SetTexture("_BumpMap", sandN);
+            M["SandFill"].EnableKeyword("_NORMALMAP");
             var ripple = MakeLayer("SS_RippleSand", Graded("SandRipple", aerD, new Color(1.0f, 0.97f, 0.9f), 0.85f), aerN, 7.5f, 0.03f, new Vector2(1.3f, 0.7f));
             var wet = MakeLayer("SS_WetSand", Graded("SandWet", sandD, new Color(0.7f, 0.69f, 0.67f), 1.05f), sandN, 3.3f, 0.58f, new Vector2(0.4f, 1.1f));
             // one layer for both shingle (the pebble band at the high-tide mark) and the rock of the steep cove walls

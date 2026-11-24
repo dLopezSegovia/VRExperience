@@ -532,7 +532,7 @@ namespace SameShore.EditorTools
                 Remap(mound, new Dictionary<string, Material>(), M["SandFill"]);
                 // follow the slope of the beach so no edge sticks out of the sand
                 mound.transform.rotation = Quaternion.FromToRotation(Vector3.up, Normal(nest.position.x, nest.position.z)) * mound.transform.rotation;
-                mound.transform.localScale = new Vector3(0.8f, 0.55f, 0.8f);
+                mound.transform.localScale = new Vector3(0.85f, 0.4f, 0.85f);
                 mound.transform.position = nest.position - Vector3.up * 0.03f;   // its rim melts into the beach
                 foreach (var mrd in mound.GetComponentsInChildren<MeshRenderer>()) mrd.shadowCastingMode = ShadowCastingMode.Off;
             }
@@ -1231,7 +1231,7 @@ namespace SameShore.EditorTools
             // body sized to the 1:20 perception: shell ~14 cm, eyes ~8 cm over the sand (PDF), see HatchlingScale
             tcc.radius = 0.058f;
             tcc.height = 0.12f;
-            tcc.center = new Vector3(0, 0.06f, 0);
+            tcc.center = new Vector3(0, 0.06f, 0.04f);   // under the head: the body follows the sand where the eyes are
             tcc.stepOffset = 0.03f;
             tcc.slopeLimit = 50f;      // walks into and out of the bowl and over the berm toes (the hidden limits keep the corridor)
             tcc.skinWidth = 0.005f;
@@ -1246,6 +1246,9 @@ namespace SameShore.EditorTools
             // hawksbill hatchling (new model): the camera is calibrated onto its eyes (PlayerPhaseSwitcher); the
             // player's own head bone is collapsed so it never covers the view; shell, neck and flippers stay visible
             var model = HatchlingModel(avatarRoot.transform, "Mesh", true, out Vector3 eyes);
+            // the hawksbill's head reaches far ahead of its centre: pull the body back so the eyes ride ~10 cm ahead
+            model.transform.position -= body.transform.forward * 0.035f;
+            eyes -= body.transform.forward * 0.035f;
             var eyeAnchor = Child(body.transform, "EyeAnchor").transform;
             eyeAnchor.position = eyes + Vector3.up * 0.004f;
             eyeAnchor.rotation = body.transform.rotation;
@@ -1384,6 +1387,10 @@ namespace SameShore.EditorTools
             Set(seat, "locomotion", loco);
 
             var fader = systems.gameObject.AddComponent<ScreenFader>();
+            // Quest 3: refresh rate / foveation / perf levels, comfort tunnelling, Touch Plus control cards
+            systems.gameObject.AddComponent<QuestPerformance>();
+            systems.gameObject.AddComponent<ComfortVignette>();
+            systems.gameObject.AddComponent<ControlsHint>();
             // Editor without a headset: mouse/keyboard testing (inactive on Quest / with Link)
             systems.gameObject.AddComponent<DesktopTestingMode>();
             foreach (var hand in new[] { Hand.Left, Hand.Right })

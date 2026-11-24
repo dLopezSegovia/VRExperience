@@ -181,7 +181,7 @@ namespace SameShore
                 // by day a pale facade with dark windows; the windows light up at dusk
                 float lit = Mathf.SmoothStep(0, 1, (c - 0.9f) / 0.6f);
                 for (int i = 0; i < _hotel.Length; i++)
-                    if (_hotel[i] != null) _hotel[i].SetColor("_BaseColor", Color.Lerp(new Color(0.62f, 0.6f, 0.58f) * 0.6f, _hotelColor[i], lit));
+                    if (_hotel[i] != null) _hotel[i].SetColor("_BaseColor", Color.Lerp(new Color(0.8f, 0.78f, 0.73f) * 0.72f, _hotelColor[i], lit));
             }
             if (moon != null && _moon == null && !Application.isPlaying) moon.enabled = c > 1.3f;
             if (_moon != null)
