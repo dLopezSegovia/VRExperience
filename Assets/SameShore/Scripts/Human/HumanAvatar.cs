@@ -207,6 +207,8 @@ namespace SameShore
             {
                 var r = handT.GetComponentInChildren<Renderer>();
                 if (r != null) r.enabled = !tracked;
+                // rigged body: the hand bone follows this pivot's scale (SkinnedBodyFollow), collapsed while the controller hands show
+                else handT.localScale = tracked ? Vector3.one * 0.001f : Vector3.one;
             }
         }
 

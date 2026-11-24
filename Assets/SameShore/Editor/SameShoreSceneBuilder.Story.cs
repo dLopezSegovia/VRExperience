@@ -19,7 +19,7 @@ namespace SameShore.EditorTools
         // ---- layout (storyboard v3: every consequence of the human's day lies on the hatchling's way)
         // A natural corridor (low dune berms with grass, rocks and driftwood, see BuildCorridor) runs from the nest
         // to the sea; the camp sits on its right edge and every activity leaves its trace inside it:
-        //   d 17.5 nest -> d 16..10.6 the light string zigzags across the corridor (posts left/right)
+        //   d 17.5 nest -> d 19..11 the light string runs along both sides of the corridor (crossing once, high, behind the nest)
         //   d 12.5..10  cans that missed the bin (thrown from the chair across the corridor)
         //   d 9.4       the chair, the speaker (music zone)  ·  d 7.7 the sandcastle + the dug hole side by side
         //   d 4.4       the plastic bag (blown from the towel)  ·  d 2.5 the photo  ·  d 0 the sea
@@ -38,7 +38,21 @@ namespace SameShore.EditorTools
         static readonly Vector2 DigXY = new Vector2(1.05f, 6.95f);        // the hole, beside the castle (gap ~0.4 m)
         static readonly Vector2 BagLandXY = new Vector2(0.75f, 4.4f);     // wet sand, right on the way down
         static readonly Vector2 FireworksXY = new Vector2(6.3f, 3.4f);    // roped-off zone by the water, outside the corridor
-        static readonly Vector2[] PostXY = { new Vector2(-1.45f, 10.6f), new Vector2(1.95f, 12.6f), new Vector2(-1.4f, 14.4f), new Vector2(1.3f, 16.2f) };
+        // Light string (visual overhaul): posts OUTSIDE the dune crests on both sides of the corridor, so nothing stands
+        // in the way of the human or the hatchling. From the umbrella up the right side, across BEHIND the nest high
+        // overhead (>= 2 m, the only crossing), and down the left side: the lights frame the play area like a real
+        // beach-bar festoon and pull the hatchling towards the edges (and the dazzle) instead of towards the sea.
+        static readonly Vector2[] PostXY =
+        {
+            new Vector2(4.75f, 11.3f), new Vector2(3.75f, 14.9f), new Vector2(2.6f, 19.0f),     // right side, nest end
+            new Vector2(-3.0f, 19.0f), new Vector2(-2.95f, 15.2f), new Vector2(-2.7f, 11.6f)    // left side
+        };
+        /// <summary>Hook height per post (the two at the nest end carry the high crossing span).</summary>
+        static readonly float[] PostHookHeight = { 1.62f, 1.62f, 2.2f, 2.2f, 1.62f, 1.62f };
+        /// <summary>Sag per span (metres, -1 = default festoon sag). Span 3 crosses the corridor behind the nest: shallow.</summary>
+        static readonly float[] SpanSag = { -1f, -1f, 0.32f, 0.16f, 0.32f, -1f };
+        /// <summary>Spans with a real point light (Quest budget: 4); the others glow with halos/pools and pull perceptually.</summary>
+        static readonly bool[] SpanRealLight = { true, true, false, false, true, true };
         static readonly Vector2 PhotoTurtleXY = new Vector2(1.0f, 2.6f);
         // corridor crests (dx, d), nest -> sea
         static readonly Vector2[] LeftEdgeXY =
@@ -150,6 +164,7 @@ namespace SameShore.EditorTools
             hookGlow.SetColor("_Color", new Color(1f, 0.85f, 0.45f, 1f));
             M["HookMarker"] = hookGlow;
             M["Hair"] = LitMat("Avatar_Hair", new Color(0.12f, 0.08f, 0.05f), 0.3f);
+            CreateNewModelMaterials(Stripes);
 
             // fireworks: soft additive dot
             var dot = new Texture2D(64, 64, TextureFormat.RGBA32, true);
@@ -271,6 +286,16 @@ namespace SameShore.EditorTools
             if (m == null) { m = new Material(src); AssetDatabase.CreateAsset(m, path); }
             else m.CopyPropertiesFromMaterial(src);
             return m;
+        }
+
+        static PhysicsMaterial BallPhysics()
+        {
+            string path = $"{Gen}/Materials/BeachBall.physicMaterial";
+            var pm = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(path);
+            if (pm != null) return pm;
+            pm = new PhysicsMaterial("BeachBall") { bounciness = 0.55f, dynamicFriction = 0.5f, staticFriction = 0.6f, bounceCombine = PhysicsMaterialCombine.Maximum };
+            AssetDatabase.CreateAsset(pm, path);
+            return pm;
         }
 
         static PhysicsMaterial CanPhysics()
@@ -453,20 +478,36 @@ namespace SameShore.EditorTools
             Vector3 F = chairRot * Vector3.forward, R = chairRot * Vector3.right;
 
             // ---- chair + seat anchor
-            var chair = MeshObj("BeachChair", _camp, ChairMesh(), new[] { M["WoodLight"], M["ChairFabric"] }, seatGround + F * 0.3f, chairRot);
+            // deck chair from the beach kit (wooden frame, striped sling); the seat anchor is measured on the sling
+            var chair = KitModel("Kit_Beachchair", _camp, "BeachChair", seatGround, chairRot, 0.66f, 0.02f,
+                                 new Dictionary<string, Material> { { "ChairFrame", M["WoodLight"] }, { "ChairFabric", M["KitChairFabric"] } });
             chair.layer = 2;   // Ignore Raycast: the seated player aims past it at the table and the cooler
+            var cv = LocalVerts(chair, chair.transform);
+            var cb = PointBounds(cv);
+            // lowest point of the sling between the side tubes, in the middle third of the depth
+            var slingPts = cv.Where(v => Mathf.Abs(v.x) < cb.extents.x * 0.5f && Mathf.Abs(v.z - cb.center.z) < cb.extents.z * 0.35f && v.y > cb.size.y * 0.1f).ToList();
+            Vector3 seatLocal = slingPts.Count > 0 ? slingPts.OrderBy(v => v.y).First() : new Vector3(0, 0.25f, 0);
+            Vector3 seatWorld = chair.transform.TransformPoint(seatLocal);
+            // put the sling where the old chair's seat was
+            Vector3 wantSeat = seatGround + F * 0.05f;
+            chair.transform.position += new Vector3(wantSeat.x - seatWorld.x, 0, wantSeat.z - seatWorld.z);
+            seatWorld = chair.transform.TransformPoint(seatLocal);
             var chairCol = chair.AddComponent<BoxCollider>();
-            chairCol.center = new Vector3(0, 0.3f, -0.3f);
-            chairCol.size = new Vector3(0.6f, 0.6f, 0.75f);
+            chairCol.center = new Vector3(cb.center.x, cb.size.y * 0.3f, cb.center.z);
+            chairCol.size = new Vector3(cb.size.x * 0.9f, cb.size.y * 0.6f, cb.size.z * 0.85f);
             var seat = Child(_camp, "ChairSeat").transform;
-            seat.SetPositionAndRotation(seatGround + F * 0.05f + Vector3.up * 0.26f, chairRot);
+            seat.SetPositionAndRotation(seatWorld + Vector3.up * 0.06f, chairRot);
+            Debug.Log($"[SameShore] chair seat height {seatWorld.y - seatGround.y:F2} m");
             s.seat = seat;
 
             // ---- umbrella, towel
             Vector3 up = LX(UmbrellaXY);
-            var umb = MeshObj("Umbrella", _camp, UmbrellaMesh(), new[] { M["MetalWhite"], M["Canopy"] }, up, Quaternion.Euler(4, 30, 2));
+            var umb = KitModel("Kit_Beachumbrella", _camp, "Umbrella", up, Quaternion.Euler(4, 30, 2), 0.66f, 0.18f,
+                               new Dictionary<string, Material> { { "UmbrellaCanopy", M["KitCanopy"] }, { "UmbrellaPole", M["MetalWhite"] } });
+            umb.transform.position = up - umb.transform.up * 0.18f;   // pole driven into the sand along its own axis
             var umbCol = umb.AddComponent<CapsuleCollider>();
-            umbCol.radius = 0.04f; umbCol.height = 2.2f; umbCol.center = new Vector3(0, 1f, 0);
+            float umbS = umb.transform.lossyScale.y;
+            umbCol.radius = 0.04f / umbS; umbCol.height = 2.2f / umbS; umbCol.center = new Vector3(0, 1f / umbS, 0);
             Vector3 towelC = LX(TowelXY);
             Quaternion towelRot = Quaternion.Euler(0, 12, 0);
             var towelGo = MeshObj("Towel", _camp, TowelMesh(towelC, towelRot, new Vector2(0.95f, 1.85f)), M["Towel"], towelC, towelRot, false);
@@ -477,11 +518,14 @@ namespace SameShore.EditorTools
             Vector3 coolerPos = MeshKit.OnGround(seatGround - R * 0.62f + F * 0.12f);
             var cooler = Child(_camp, "Cooler").transform;
             cooler.SetPositionAndRotation(coolerPos, chairRot);
-            LocalMesh("Body", cooler, Saved("CoolerBody", () => MeshKit.RoundedBox("cb", new Vector3(0.52f, 0.34f, 0.36f), 0.03f, 5)), M["CoolerBody"], new Vector3(0, 0.17f, 0), Quaternion.identity);
-            LocalMesh("Lid", cooler, Saved("CoolerLid", () => MeshKit.RoundedBox("cl", new Vector3(0.54f, 0.06f, 0.38f), 0.025f, 4)), M["CoolerLid"], new Vector3(0, 0.37f, 0), Quaternion.identity);
-            LocalMesh("Handle", cooler, Saved("CoolerHandle", () => MeshKit.Tube("h", new[] { new Vector3(-0.27f, 0.25f, 0), new Vector3(-0.29f, 0.3f, 0), new Vector3(-0.29f, 0.3f, 0.0f) }, 0.012f, 6)), M["CoolerLid"], Vector3.zero, Quaternion.identity);
+            var coolerVis = KitModel("Kit_Coolbox", cooler, "Visual", coolerPos, chairRot, 0.56f, 0.01f,
+                                     new Dictionary<string, Material> { { "CoolerBody", M["KitCoolerBody"] }, { "CoolerLid", M["KitCoolerLid"] }, { "CoolerHandle", M["KitCoolerHandle"] } });
+            var kv = LocalVerts(coolerVis, cooler);
+            var kb = PointBounds(kv);
+            // the lid surface: highest point away from the carry handle (which arches over the middle)
+            float lidTop = kv.Where(v => Mathf.Abs(v.z) > kb.extents.z * 0.4f).Max(v => v.y);
             var coolerCol = cooler.gameObject.AddComponent<BoxCollider>();
-            coolerCol.center = new Vector3(0, 0.2f, 0); coolerCol.size = new Vector3(0.54f, 0.4f, 0.38f);
+            coolerCol.center = new Vector3(kb.center.x, lidTop * 0.5f, kb.center.z); coolerCol.size = new Vector3(kb.size.x, lidTop, kb.size.z);
 
             // ---- side table (right) with the drinks, coffee, sunglasses and the speaker
             Vector3 tablePos = MeshKit.OnGround(seatGround + R * 0.62f + F * 0.12f);
@@ -511,6 +555,21 @@ namespace SameShore.EditorTools
                 MakeGrab(c, 0.37f, "soda");
             }
 
+            // inflatable beach ball by the umbrella: light and bouncy, can be thrown (and later nudged by the hatchling)
+            {
+                Vector3 bp = MeshKit.OnGround(LX(UmbrellaXY) + towelRot * new Vector3(0.7f, 0, -0.45f));
+                var ball = KitModel("Kit_Beachball", _camp, "BeachBall", bp, Quaternion.Euler(0, 40, 0), 0.38f / 1.292f, 0.01f,
+                                    new Dictionary<string, Material> { { "BeachBall", M["BeachBall"] } });
+                var bsc = ball.AddComponent<SphereCollider>();
+                bsc.radius = 0.646f; bsc.center = new Vector3(0, 0.646f, 0);
+                var bg = MakeGrab(ball, 0.12f, "beach ball");
+                bg.grabRadius = 0.25f;
+                var brb = ball.GetComponent<Rigidbody>();
+                brb.linearDamping = 0.6f;
+                brb.angularDamping = 0.8f;
+                bsc.sharedMaterial = BallPhysics();
+            }
+
             // speaker (music player) on the table
             s.music = BuildSpeaker(TableTop(0.02f, 0.12f), chairRot * Quaternion.Euler(0, 180, 0));
 
@@ -520,7 +579,7 @@ namespace SameShore.EditorTools
             Material[] canMats = { M["CanRed"], M["CanBlue"], M["CanLime"] };
             for (int i = 0; i < 3; i++)
             {
-                Vector3 p = cooler.TransformPoint(new Vector3(-0.15f + i * 0.13f, 0.405f, 0.05f * (i % 2)));
+                Vector3 p = cooler.TransformPoint(new Vector3(-0.12f + i * 0.11f, lidTop + 0.003f, 0.09f + 0.025f * (i % 2)));
                 var c = MeshObj("EmptyCan" + (i + 1), _camp, CanMesh(), new[] { canMats[i], M["CanTop"] }, p, Quaternion.Euler(0, i * 50, 0));
                 AddCapsule(c, 0.033f, 0.122f);
                 var g = MakeGrab(c, 0.015f, "empty can");
@@ -558,7 +617,7 @@ namespace SameShore.EditorTools
             // ---- fireworks
             s.fireworks = BuildFireworks();
 
-            // ---- light string: umbrella hook + four posts zigzagging to the nest
+            // ---- light string: umbrella hook + six posts along both sides of the corridor
             s.garland = BuildGarland(umb.transform);
 
             // ---- flashlight (team object, adapted) on the towel
@@ -574,13 +633,9 @@ namespace SameShore.EditorTools
             s.photoTurtleStart.SetPositionAndRotation(LX(PhotoTurtleXY), Quaternion.identity);
             var pt = Child(_env, "PhotoTurtle");
             pt.transform.SetPositionAndRotation(LX(PhotoTurtleXY), Quaternion.identity);
-            pt.transform.localScale = Vector3.one * HatchlingScale;
-            var ptModel = Model(Art + "/Models/Hatchling.fbx", pt.transform, "Mesh");
-            Remap(ptModel, M);
-            OrientByChild(ptModel, "Head");
-            PoseHatchling(pt.transform, ptModel);
+            var ptModel = HatchlingModel(pt.transform, "Mesh", false, out _);
             var ptAv = pt.AddComponent<HatchlingAvatar>();
-            WireAvatar(ptAv, ptModel);
+            WireHawksbill(ptAv, ptModel);
             s.photoTurtle = pt.AddComponent<PhotoHatchling>();
             Set(s.photoTurtle, "avatar", ptAv);
 
@@ -650,12 +705,14 @@ namespace SameShore.EditorTools
             var root = new GameObject("MusicPlayer");
             root.transform.SetParent(_camp, false);
             root.transform.SetPositionAndRotation(pos, rot);
-            LocalMesh("Body", root.transform, Saved("SpeakerBody", () => MeshKit.RoundedBox("s", new Vector3(0.2f, 0.1f, 0.075f), 0.03f, 6)), M["Speaker"], new Vector3(0, 0.05f, 0), Quaternion.identity);
-            var grille = Saved("Grille", () => MeshKit.Lathe("g", new[] { new Vector2(0.001f, 0f), new Vector2(0.034f, 0f), new Vector2(0.036f, 0.004f), new Vector2(0.001f, 0.006f) }, 20, false, false));
-            foreach (float x in new[] { -0.05f, 0.05f })
-                LocalMesh("Grille", root.transform, grille, M["Grille"], new Vector3(x, 0.05f, 0.036f), Quaternion.Euler(90, 0, 0));
+            // retro boombox (beach kit): the play / volume buttons sit on its top, in front of the carry handle
+            var box = KitModel("Kit_Beachboombox", root.transform, "Boombox", pos, rot, 0.3f, 0f, new Dictionary<string, Material> { { "Boombox", M["Boombox"] } });
+            var bv = LocalVerts(box, root.transform);
+            var bb = PointBounds(bv);
+            float bodyTop = bv.Where(v => Mathf.Abs(v.x) > bb.extents.x * 0.82f).Max(v => v.y);
             var col = root.AddComponent<BoxCollider>();
-            col.center = new Vector3(0, 0.05f, 0); col.size = new Vector3(0.2f, 0.1f, 0.075f);
+            col.center = new Vector3(bb.center.x, bodyTop * 0.5f, bb.center.z); col.size = new Vector3(bb.size.x, bodyTop, bb.size.z);
+            float frontZ = bb.center.z + bb.extents.z * 0.45f;
             PokeButton Btn(string label, Vector3 local, Material mat, float r)
             {
                 var b = new GameObject("Button_" + label);
@@ -671,16 +728,16 @@ namespace SameShore.EditorTools
                 Set(pb, "radius", 0.04f);
                 return pb;
             }
-            var play = Btn("play / pause", new Vector3(-0.035f, 0.1f, 0f), M["ButtonGreen"], 0.012f);
-            var vol = Btn("volume +", new Vector3(0.035f, 0.1f, 0f), M["ButtonWhite"], 0.011f);
-            var led = LocalMesh("Led", root.transform, Saved("LedDot", () => MeshKit.Lathe("d", new[] { new Vector2(0.001f, 0f), new Vector2(0.004f, 0f), new Vector2(0.001f, 0.002f) }, 8, false, false)), M["Led"], new Vector3(0.08f, 0.088f, 0.03f), Quaternion.Euler(40, 0, 0));
+            var play = Btn("play / pause", new Vector3(-0.1f, bodyTop, frontZ), M["ButtonGreen"], 0.012f);
+            var vol = Btn("volume +", new Vector3(0.1f, bodyTop, frontZ), M["ButtonWhite"], 0.011f);
+            var led = LocalMesh("Led", root.transform, Saved("LedDot", () => MeshKit.Lathe("d", new[] { new Vector2(0.001f, 0f), new Vector2(0.004f, 0f), new Vector2(0.001f, 0.002f) }, 8, false, false)), M["Led"], new Vector3(0f, bodyTop + 0.001f, frontZ), Quaternion.identity);
             var src = root.AddComponent<AudioSource>();
             src.clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{Root}/Audio/beach_music_loop.wav");
             src.loop = true;
             src.playOnAwake = false;
             src.spatialBlend = 1f;
-            src.minDistance = 1.2f;
-            src.maxDistance = 40f;
+            src.minDistance = 2.2f;    // more presence around the camp (the music carries over the quieter sea)
+            src.maxDistance = 45f;
             src.rolloffMode = AudioRolloffMode.Logarithmic;
             src.dopplerLevel = 0;
             src.volume = 0;
@@ -1004,9 +1061,14 @@ namespace SameShore.EditorTools
             for (int i = 0; i < PostXY.Length; i++)
             {
                 Vector3 g = LX(PostXY[i]);
-                var post = Prim(PrimitiveType.Cylinder, "LightPost" + (i + 1), root, g + Vector3.up * 0.8f, new Vector3(0.06f, 0.8f, 0.06f), M["Wood"], true,
-                                Quaternion.Euler(Rand(-2, 2), Rand(0, 360), Rand(-2, 2)));
-                hooks.Add(Hook("PostHook" + (i + 1), g + Vector3.up * 1.62f, root));
+                float hh = PostHookHeight[i];
+                // weathered wooden pole driven 30 cm into the sand, a lashing of rope under the hook
+                float top = hh + 0.12f, len = top + 0.3f;
+                var post = Prim(PrimitiveType.Cylinder, "LightPost" + (i + 1), root, g + Vector3.up * (top - len * 0.5f), new Vector3(0.07f, len * 0.5f, 0.07f), M["PostWood"], true,
+                                Quaternion.Euler(Rand(-2.5f, 2.5f), Rand(0, 360), Rand(-2.5f, 2.5f)));
+                Prim(PrimitiveType.Cylinder, "Lashing", root, g + Vector3.up * (hh - 0.05f), new Vector3(0.082f, 0.04f, 0.082f), M["Rope"], false, post.transform.rotation);
+                Prim(PrimitiveType.Sphere, "PoleCap", root, g + Vector3.up * top, new Vector3(0.075f, 0.03f, 0.075f), M["PostWood"], false);
+                hooks.Add(Hook("PostHook" + (i + 1), g + Vector3.up * hh, root));
             }
             // the reel, leaning on the umbrella pole
             var reel = new GameObject("LightReel");
@@ -1038,6 +1100,15 @@ namespace SameShore.EditorTools
             Set(gar, "bulbOnMaterial", M["BulbOn"]);
             Set(gar, "haloMaterial", M["BulbHalo"]);
             Set(gar, "poolMaterial", M["LightPool"]);
+            var gso = new SerializedObject(gar);
+            var sagP = gso.FindProperty("spanSag");
+            sagP.arraySize = SpanSag.Length;
+            for (int i = 0; i < SpanSag.Length; i++) sagP.GetArrayElementAtIndex(i).floatValue = SpanSag[i];
+            var realP = gso.FindProperty("spanRealLight");
+            realP.arraySize = SpanRealLight.Length;
+            for (int i = 0; i < SpanRealLight.Length; i++) realP.GetArrayElementAtIndex(i).boolValue = SpanRealLight[i];
+            gso.FindProperty("spanLightRange").floatValue = 5f;
+            gso.ApplyModifiedPropertiesWithoutUndo();
             return gar;
         }
 
@@ -1088,32 +1159,17 @@ namespace SameShore.EditorTools
         static GiantHuman BuildGiant(Transform systems)
         {
             var root = Child(_env, "TheGiant").transform;
-            var src = Model(Art + "/Models/HumanBody.fbx", null, "~GiantSource");
-            Remap(src, M);
+            // the same realistic rigged human as the player's body, with its head, driven by the puppet's pivots
             var pup = root.gameObject.AddComponent<HumanPuppet>();
-            Transform Seg(string part, string name, bool foot = false) => Segment(root, src, part, name, foot);
-            pup.torso = Seg("Torso", "Torso");
-            pup.upperArmL = Seg("UpperArm", "UpperArmL");
-            pup.forearmL = Seg("Forearm", "ForearmL");
-            pup.handL = Seg("Hand", "HandL");
-            pup.upperArmR = Seg("UpperArm", "UpperArmR");
-            pup.forearmR = Seg("Forearm", "ForearmR");
-            pup.handR = Seg("Hand", "HandR");
-            pup.thighL = Seg("Thigh", "ThighL");
-            pup.shinL = Seg("Shin", "ShinL");
-            pup.footL = Seg("Foot", "FootL", true);
-            pup.thighR = Seg("Thigh", "ThighR");
-            pup.shinR = Seg("Shin", "ShinR");
-            pup.footR = Seg("Foot", "FootR", true);
-            Object.DestroyImmediate(src);
-            // a head (the player's own avatar has none: the camera is the eyes)
-            var head = Child(root, "Head").transform;
-            LocalMesh("Face", head, Saved("Head", () => MeshKit.Lathe("h", new[]
-            {
-                new Vector2(0.045f, 0f), new Vector2(0.06f, 0.04f), new Vector2(0.085f, 0.1f), new Vector2(0.09f, 0.16f), new Vector2(0.075f, 0.22f), new Vector2(0.04f, 0.25f), new Vector2(0.001f, 0.26f)
-            }, 18, false, false)), M["Avatar_Skin"], Vector3.zero, Quaternion.identity, new Vector3(0.9f, 1f, 1.05f));
-            LocalMesh("Hair", head, Saved("Hair", () => MeshKit.Lathe("hr", new[] { new Vector2(0.094f, 0.15f), new Vector2(0.09f, 0.21f), new Vector2(0.05f, 0.255f), new Vector2(0.001f, 0.268f) }, 18, false, false)), M["Hair"], new Vector3(0, 0, -0.008f), Quaternion.identity, new Vector3(0.92f, 1f, 1.08f));
-            pup.head = head;
+            var p = SkinnedHuman(root, false, out _, out var len);
+            pup.torso = p["Torso"]; pup.head = p["Head"];
+            pup.upperArmL = p["UpperArmL"]; pup.forearmL = p["ForearmL"]; pup.handL = p["HandL"];
+            pup.upperArmR = p["UpperArmR"]; pup.forearmR = p["ForearmR"]; pup.handR = p["HandR"];
+            pup.thighL = p["ThighL"]; pup.shinL = p["ShinL"]; pup.footL = p["FootL"];
+            pup.thighR = p["ThighR"]; pup.shinR = p["ShinR"]; pup.footR = p["FootR"];
+            pup.torsoLength = len["torso"]; pup.upperArm = len["upperArm"]; pup.forearm = len["forearm"];
+            pup.thigh = len["thigh"]; pup.shin = len["shin"];
+            pup.shoulderHalfWidth = len["shoulder"]; pup.hipHalfWidth = len["hip"]; pup.hipHeight = len["hipHeight"];
             // the flashlight in the right hand (a beam that pulls hatchlings), the phone with its flash
             var lamp = Child(root, "GiantFlashlight").transform;
             var torch = Model($"{PH}/small_plastic_torch/small_plastic_torch.fbx", lamp, "Torch");

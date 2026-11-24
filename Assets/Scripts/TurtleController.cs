@@ -216,9 +216,19 @@ public class TurtleController : MonoBehaviour
             dragSource.volume = Mathf.MoveTowards(dragSource.volume, Mathf.Clamp01(CurrentSpeed * 4f) * 0.7f, dt * 3f);
     }
 
+    [Tooltip("Seconds over which the perceived light direction settles (no sudden swerves when a light switches on).")]
+    [SerializeField] private float lightPullSmoothing = 0.7f;
+    private Vector3 _smoothedPull;
+    private bool _pullInit;
+
     private void UpdateLightPull(float dt)
     {
-        LightPull = LightSource.GetNetPull(transform.position, out float artificialShare);
+        // the horizon glow stays the main reference; artificial lights bend it by a bounded angle (LightSource),
+        // lights in front of the hatchling count more than those behind it, and the result is smoothed in time
+        Vector3 raw = LightSource.GetNetPull(transform.position, Flat(transform.forward).normalized, out float artificialShare);
+        if (!_pullInit) { _smoothedPull = raw; _pullInit = true; }
+        _smoothedPull = Vector3.Lerp(_smoothedPull, raw, 1f - Mathf.Exp(-dt / Mathf.Max(0.05f, lightPullSmoothing)));
+        LightPull = _smoothedPull;
         ArtificialShare = artificialShare;
         if (CurrentSpeed > 0.01f && artificialShare > 0.5f) SecondsPulledByArtificialLight += dt;
         if (PerceptionController.Instance != null)

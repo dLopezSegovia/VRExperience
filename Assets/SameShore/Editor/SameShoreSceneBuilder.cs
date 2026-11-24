@@ -38,6 +38,7 @@ namespace SameShore.EditorTools
             M.Clear();
             _meshes.Clear();
             ConfigureImporters();
+            ConfigureNewImporters();
             CreateMaterials();
             CreateStoryMaterials();
             SameShoreAssets assets = CreateAssetsObject();
@@ -57,6 +58,7 @@ namespace SameShore.EditorTools
             zs = FindShoreZ(cx);
             Debug.Log($"[SameShore] shoreline z = {zs:F2} at x = {cx}");
             SculptCorridor();   // the dune berms that frame the hatchling's way (before anything is placed on the sand)
+            PaintBeach();       // dry / rippled / wet sand and the wrack line (new terrain layers on generated copies)
 
             _env = new GameObject("SameShore_Environment").transform;
             var systems = new GameObject("SameShore_Systems").transform;
@@ -68,11 +70,14 @@ namespace SameShore.EditorTools
             var props = PlaceProps();
             BuildDecor();
             BuildCorridor();
+            BuildShoreDetails();
+            BuildNightHorizon();
             var footprints = BuildFootprints(systems);
             var gulls = BuildGulls();
             BuildHotel();
             var audio = BuildAudio(systems);
             var story = BuildStory(systems, nest, props);
+            AddContactShadows();
             WireSystems(systems, nest, props, footprints, gulls, audio, story);
 
             EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
@@ -254,9 +259,12 @@ namespace SameShore.EditorTools
 
             Texture2D sand = Tex("Assets/Textures/Sand2/sand_03_diff_1k.jpg");
             M["Sandcastle"] = LitMat("Sandcastle", new Color(0.86f, 0.8f, 0.7f), 0.08f, sand);
-            M["SandFill"] = LitMat("SandFill", new Color(0.7f, 0.62f, 0.5f), 0.05f, sand);
+            M["SandFill"] = LitMat("SandFill", new Color(0.8f, 0.74f, 0.64f), 0.05f, sand);   // freshly dug, a little moister than the dry sand
             M["Wood"] = LitMat("WoodPost", new Color(0.36f, 0.27f, 0.19f), 0.2f, Tex($"{PH}/dead_quiver_branch_01/dead_quiver_branch_01_diff_1k.jpg"));
             M["Rope"] = LitMat("Rope", new Color(0.62f, 0.55f, 0.42f), 0.1f);
+            M["PostWood"] = LitMat("PostWoodWeathered", new Color(0.52f, 0.47f, 0.41f), 0.12f, Tex($"{PH}/dead_quiver_branch_01/dead_quiver_branch_01_diff_1k.jpg"), Tex($"{PH}/dead_quiver_branch_01/dead_quiver_branch_01_nor_gl_1k.png"));
+            M["PostWood"].SetTextureScale("_BaseMap", new Vector2(1f, 3f));
+            M["PostWood"].enableInstancing = true;
             M["Sign"] = LitMat("SignBoard", new Color(0.82f, 0.78f, 0.66f), 0.25f);
             var bulb = LitMat("AmberBulb", new Color(1f, 0.55f, 0.2f), 0.6f);
             Emission(bulb, new Color(1f, 0.45f, 0.12f) * 2.2f);
@@ -525,7 +533,7 @@ namespace SameShore.EditorTools
                 // follow the slope of the beach so no edge sticks out of the sand
                 mound.transform.rotation = Quaternion.FromToRotation(Vector3.up, Normal(nest.position.x, nest.position.z)) * mound.transform.rotation;
                 mound.transform.localScale = new Vector3(0.8f, 0.55f, 0.8f);
-                mound.transform.position = nest.position - Vector3.up * 0.012f;
+                mound.transform.position = nest.position - Vector3.up * 0.03f;   // its rim melts into the beach
                 foreach (var mrd in mound.GetComponentsInChildren<MeshRenderer>()) mrd.shadowCastingMode = ShadowCastingMode.Off;
             }
             var scratch = new GameObject("NestScratching").AddComponent<AudioSource>();
@@ -595,9 +603,11 @@ namespace SameShore.EditorTools
             gl.color = new Color(0.55f, 0.66f, 0.9f);
             gl.intensity = 0.55f;
             gl.range = 80f;
+            gl.enabled = false;    // perceptual only: the sky/sea brightness the hatchlings read (ambient + moon light the beach)
             var ls = glow.GetComponent<LightSource>();
             Set(ls, "strength", 1f);
             Set(ls, "artificial", false);
+            Set(ls, "perceptual", true);
         }
 
         // ================================================================== props & interactables
@@ -1011,14 +1021,12 @@ namespace SameShore.EditorTools
                 Vector3 p = L(dx, d, 0.13f);
                 g.transform.SetPositionAndRotation(p, Quaternion.Euler(0, yaw, 0));
                 var bodyPivot = Child(g.transform, "Body").transform;
-                var model = Model(Art + "/Models/Seagull.fbx", bodyPivot, "Model");
-                Remap(model, M);
-                OrientByChild(model, "Head");
-                // wing pivots aligned with the bird so the flap axis is its long axis
-                Transform pli = Pivot(bodyPivot, FindDeep(model.transform, "WingL_In"));
-                Transform pri = Pivot(bodyPivot, FindDeep(model.transform, "WingR_In"));
-                Transform plo = Pivot(pli, FindDeep(model.transform, "WingL_Out"));
-                Transform pro = Pivot(pri, FindDeep(model.transform, "WingR_Out"));
+                // rigged gull: the procedural flap drives its wing bones (Seagull uses body-space axes)
+                var model = GullModel(bodyPivot);
+                Transform pli = FindPrefix(model.transform, "Wing01.L");
+                Transform pri = FindPrefix(model.transform, "Wing01.R");
+                Transform plo = FindPrefix(model.transform, "Wing02.L_");
+                Transform pro = FindPrefix(model.transform, "Wing02.R_");
                 var voice = g.AddComponent<AudioSource>();
                 voice.spatialBlend = 1;
                 voice.minDistance = 1.5f;
@@ -1104,7 +1112,8 @@ namespace SameShore.EditorTools
         static void BuildHotel()
         {
             var root = Child(_env, "DistantHotel").transform;
-            (float x, float z, float w, float h, float d)[] blocks = { (-38f, -95f, 30f, 34f, 14f), (-12f, -100f, 22f, 26f, 14f), (-60f, -88f, 18f, 22f, 12f) };
+            // far behind the cove (only the top floors show over the dunes, hazed by the fog): a town, not boxes on the cliff
+            (float x, float z, float w, float h, float d)[] blocks = { (-48f, -175f, 34f, 30f, 14f), (-14f, -190f, 24f, 24f, 14f), (-82f, -165f, 20f, 20f, 12f), (22f, -205f, 28f, 18f, 12f) };
             foreach (var b in blocks)
             {
                 var go = Prim(PrimitiveType.Cube, "HotelBlock", root, new Vector3(b.x, b.h / 2, b.z), new Vector3(b.w, b.h, b.d), M["Hotel"]);
@@ -1160,12 +1169,12 @@ namespace SameShore.EditorTools
             }
             foreach (float dx in new[] { -10f, 4f, 18f })
             {
-                channels.Add(new AmbientAudio.Channel { name = "Waves", source = Src("Waves", C("ocean_waves_loop"), L(dx, -2f, 0.5f), 0.85f, 7f, 90f), humanVolume = 0.85f, hatchlingVolume = 0f });
-                channels.Add(new AmbientAudio.Channel { name = "WavesClose", source = Src("WavesHatchling", C("ocean_waves_close_loop"), L(dx, -2f, 0.5f), 0.7f, 9f, 90f), humanVolume = 0f, hatchlingVolume = 0.5f });   // the sea stays under the human music for the hatchling
+                channels.Add(new AmbientAudio.Channel { name = "Waves", source = Src("Waves", C("ocean_waves_loop"), L(dx, -2f, 0.5f), 0.85f, 7f, 90f), humanVolume = 0.34f, hatchlingVolume = 0f });   // the sea: present but well under the music and voices
+                channels.Add(new AmbientAudio.Channel { name = "WavesClose", source = Src("WavesHatchling", C("ocean_waves_close_loop"), L(dx, -2f, 0.5f), 0.7f, 9f, 90f), humanVolume = 0f, hatchlingVolume = 0.3f });   // the sea stays under the human music for the hatchling
             }
-            channels.Add(new AmbientAudio.Channel { name = "Wind", source = Src("Wind", C("wind_loop"), L(0, 8, 2), 0f, 1, 10), humanVolume = 0.32f, hatchlingVolume = 0.08f, hatchlingLowpass = 2500f });
+            channels.Add(new AmbientAudio.Channel { name = "Wind", source = Src("Wind", C("wind_loop"), L(0, 8, 2), 0f, 1, 10), humanVolume = 0.2f, hatchlingVolume = 0.07f, hatchlingLowpass = 2500f });
             // (the music now comes from the human's own speaker, see MusicPlayer / TurtleHearing)
-            channels.Add(new AmbientAudio.Channel { name = "Voices", source = Src("PeopleVoices", C("voices_muffled_loop"), new Vector3(-6f, 6f, -32f), 1f, 10f, 120f), humanVolume = 0.12f, hatchlingVolume = 0.12f, humanLowpass = 2500f, hatchlingLowpass = 520f });
+            channels.Add(new AmbientAudio.Channel { name = "Voices", source = Src("PeopleVoices", C("voices_muffled_loop"), new Vector3(-6f, 6f, -32f), 1f, 10f, 120f), humanVolume = 0.1f, hatchlingVolume = 0.1f, humanLowpass = 2500f, hatchlingLowpass = 520f });
             var amb = systems.gameObject.AddComponent<AmbientAudio>();
             var so = new SerializedObject(amb);
             var arr = so.FindProperty("channels");
@@ -1232,29 +1241,18 @@ namespace SameShore.EditorTools
                 if (old.name == "HatchlingModel" || old.name == "EyeAnchor") Object.DestroyImmediate(old.gameObject);
             var avatarRoot = Child(body.transform, "HatchlingModel");
             avatarRoot.transform.localPosition = Vector3.zero;
-            avatarRoot.transform.localScale = Vector3.one * HatchlingScale;
-            var model = Model(Art + "/Models/Hatchling.fbx", avatarRoot.transform, "Mesh");
-            Remap(model, M);
-            OrientByChild(model, "Head");
-            PoseHatchling(avatarRoot.transform, model);
-            // the camera is calibrated onto the eyes (PlayerPhaseSwitcher); the player's own head is not drawn
-            // (only its shadow), so it never covers the view; shell, neck and flippers stay visible looking down
+            avatarRoot.transform.localScale = Vector3.one;
+            avatarRoot.transform.localRotation = Quaternion.identity;
+            // hawksbill hatchling (new model): the camera is calibrated onto its eyes (PlayerPhaseSwitcher); the
+            // player's own head bone is collapsed so it never covers the view; shell, neck and flippers stay visible
+            var model = HatchlingModel(avatarRoot.transform, "Mesh", true, out Vector3 eyes);
             var eyeAnchor = Child(body.transform, "EyeAnchor").transform;
-            Transform eyeL = FindDeep(model.transform, "EyeL"), eyeR = FindDeep(model.transform, "EyeR");
-            Vector3 eyes = eyeL != null && eyeR != null
-                ? (eyeL.GetComponent<Renderer>().bounds.center + eyeR.GetComponent<Renderer>().bounds.center) * 0.5f
-                : body.transform.TransformPoint(new Vector3(0, 0.08f, 0.08f));
             eyeAnchor.position = eyes + Vector3.up * 0.004f;
             eyeAnchor.rotation = body.transform.rotation;
-            Debug.Log($"[SameShore] hatchling eye height = {eyeAnchor.position.y - body.transform.position.y:F3} m, shell length = {0.06f * HatchlingScale:F3} m");
+            Debug.Log($"[SameShore] hatchling eye height = {eyeAnchor.position.y - body.transform.position.y:F3} m");
             var avatar = avatarRoot.AddComponent<HatchlingAvatar>();
-            WireAvatar(avatar, model);
+            WireHawksbill(avatar, model);
             avatar.controller = turtle;
-            foreach (var part in new[] { "Head", "Beak", "EyeL", "EyeR" })
-            {
-                var t = FindDeep(model.transform, part);
-                if (t != null && t.GetComponent<Renderer>() != null) t.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
-            }
             var strokeSrc = body.AddComponent<AudioSource>();
             strokeSrc.spatialBlend = 0;
             strokeSrc.playOnAwake = false;
@@ -1272,6 +1270,7 @@ namespace SameShore.EditorTools
             Set(turtle, "strokeThreshold", 0.55f);
             Set(turtle, "turnSpeed", 25f);
             Set(turtle, "lightSteer", 0.55f);
+            Set(turtle, "bodyTurnTowardLight", 2.5f);   // comfort: the lights bend the strokes (translation), barely the body
             Set(turtle, "maxPushMass", 1f);
             Set(turtle, "pushStrength", 0.3f);
             Set(turtle, "pushGain", 25f);
@@ -1285,13 +1284,9 @@ namespace SameShore.EditorTools
                 Vector3 p = G(nest.position.x + Mathf.Cos(a) * 0.42f, nest.position.z + Mathf.Sin(a) * 0.42f);
                 var sib = Child(nest, "Sibling" + i);
                 sib.transform.SetPositionAndRotation(p, Quaternion.Euler(0, Rand(-50, 50), 0));
-                sib.transform.localScale = Vector3.one * HatchlingScale;
-                var m = Model(Art + "/Models/Hatchling.fbx", sib.transform, "Mesh");
-                Remap(m, M);
-                OrientByChild(m, "Head");
-                PoseHatchling(sib.transform, m);
+                var m = HatchlingModel(sib.transform, "Mesh", false, out _);
                 var av = sib.AddComponent<HatchlingAvatar>();
-                WireAvatar(av, m);
+                WireHawksbill(av, m);
                 var hs = sib.AddComponent<HatchlingSibling>();
                 Set(hs, "avatar", av);
                 sibs.Add(hs);
@@ -1346,6 +1341,7 @@ namespace SameShore.EditorTools
             var vitality = systems.gameObject.AddComponent<TurtleVitality>();
             Set(vitality, "turtle", turtle);
             Set(vitality, "garland", story.garland);
+            Set(vitality, "hazardRadius", 1.0f);   // the bulbs hang along the sides now: dazzle when pulled against the dunes
             Set(hunt, "vitality", vitality);
             var hearing = systems.gameObject.AddComponent<TurtleHearing>();
             Set(hearing, "music", story.music);
@@ -1434,25 +1430,19 @@ namespace SameShore.EditorTools
         /// <summary>First-person body: one pivot per segment at the proximal joint, mesh aligned to +Y.</summary>
         static void BuildHumanBody(Transform systems)
         {
-            var src = Model(Art + "/Models/HumanBody.fbx", null, "~HumanBodySource");
-            Remap(src, M);
+            // realistic rigged human (new model): its bones follow the avatar's procedural segment pivots
             var root = Child(systems, "HumanBody").transform;
             var avatar = root.gameObject.AddComponent<HumanAvatar>();
-            Transform Seg(string part, string name, bool foot = false) => Segment(root, src, part, name, foot);
-            avatar.torso = Seg("Torso", "Torso");
-            avatar.upperArmL = Seg("UpperArm", "UpperArmL");
-            avatar.forearmL = Seg("Forearm", "ForearmL");
-            avatar.handL = Seg("Hand", "HandL");
-            avatar.upperArmR = Seg("UpperArm", "UpperArmR");
-            avatar.forearmR = Seg("Forearm", "ForearmR");
-            avatar.handR = Seg("Hand", "HandR");
-            avatar.thighL = Seg("Thigh", "ThighL");
-            avatar.shinL = Seg("Shin", "ShinL");
-            avatar.footL = Seg("Foot", "FootL", true);
-            avatar.thighR = Seg("Thigh", "ThighR");
-            avatar.shinR = Seg("Shin", "ShinR");
-            avatar.footR = Seg("Foot", "FootR", true);
-            Object.DestroyImmediate(src);
+            var p = SkinnedHuman(root, true, out _, out var len);
+            avatar.torso = p["Torso"];
+            avatar.upperArmL = p["UpperArmL"]; avatar.forearmL = p["ForearmL"]; avatar.handL = p["HandL"];
+            avatar.upperArmR = p["UpperArmR"]; avatar.forearmR = p["ForearmR"]; avatar.handR = p["HandR"];
+            avatar.thighL = p["ThighL"]; avatar.shinL = p["ShinL"]; avatar.footL = p["FootL"];
+            avatar.thighR = p["ThighR"]; avatar.shinR = p["ShinR"]; avatar.footR = p["FootR"];
+            Object.DestroyImmediate(p["Head"].gameObject);
+            avatar.torsoLength = len["torso"]; avatar.upperArm = len["upperArm"]; avatar.forearm = len["forearm"];
+            avatar.thigh = len["thigh"]; avatar.shin = len["shin"];
+            avatar.shoulderHalfWidth = len["shoulder"]; avatar.hipHalfWidth = len["hip"]; avatar.standingHipHeight = len["hipHeight"];
             EditorUtility.SetDirty(avatar);
         }
 

@@ -17,7 +17,7 @@ namespace SameShore.EditorTools
         {
             "lensRenderer", "lensOnMaterial", "lensOffMaterial", "clickSound", "head", "playerRoot", "humanOnlyBehaviours",
             "controller", "body", "terrain", "disableWhenFilled", "chair", "menuSpot", "_data", "_grabSource", "_movementProvider",
-            "grabbable", "sunArc", "swash"
+            "grabbable", "sunArc", "swash", "hideBone"
         };
 
         [MenuItem("Same Shore/Validate Scene")]

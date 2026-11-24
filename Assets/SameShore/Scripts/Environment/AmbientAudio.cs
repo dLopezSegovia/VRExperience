@@ -54,6 +54,13 @@ namespace SameShore
                 if (c.source == null) continue;
                 c.filter = c.source.GetComponent<AudioLowPassFilter>();
                 if (c.filter == null) c.filter = c.source.gameObject.AddComponent<AudioLowPassFilter>();
+                // decorrelate identical loops (three wave sources): random start and a slight pitch spread, so the
+                // sea never phases into an obvious repeating pattern
+                if (c.source.clip != null)
+                {
+                    c.source.time = UnityEngine.Random.Range(0f, c.source.clip.length * 0.9f);
+                    if (c.name != null && c.name.StartsWith("Waves")) c.source.pitch = UnityEngine.Random.Range(0.94f, 1.04f);
+                }
             }
             Apply(Perception.Human, 0f);
         }

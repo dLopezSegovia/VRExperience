@@ -16,7 +16,16 @@ public class LightSource : MonoBehaviour
 
     private Light _light;
 
-    public bool IsOn => _light != null && _light.enabled && isActiveAndEnabled;
+    /// <summary>
+    /// Perceptual source: pulls the hatchling without rendering a real light (the sea/sky glow, or festoon spans
+    /// whose glow is drawn with halos). Its Light component only provides range/type and stays disabled.
+    /// </summary>
+    [SerializeField] private bool perceptual;
+    public bool Perceptual { get => perceptual; set => perceptual = value; }
+    /// <summary>On/off for perceptual sources.</summary>
+    public bool Lit { get; set; } = true;
+
+    public bool IsOn => _light != null && isActiveAndEnabled && (perceptual ? Lit : _light.enabled);
 
     private void Awake() => _light = GetComponent<Light>();
     private void OnEnable() => All.Add(this);
@@ -31,7 +40,11 @@ public class LightSource : MonoBehaviour
         float distance = toTarget.magnitude;
         if (distance > _light.range) return 0f;
 
-        float falloff = 1f - distance / _light.range;
+        // perceived brightness: inverse-square-like near the source, windowed to zero at the light's range
+        float x = distance / _light.range;
+        float window = (1f - x * x) * (1f - x * x);
+        float d0 = _light.range * 0.35f;
+        float falloff = window / (1f + (distance / d0) * (distance / d0)) * 2f;
         float cone = 1f;
 
         if (_light.type == LightType.Spot)
@@ -55,10 +68,23 @@ public class LightSource : MonoBehaviour
     /// Suma de todas las fuentes: dirección (horizontal) ponderada por influencia.
     /// La magnitud indica cuánto tira la luz; artificialShare = parte que viene de luz artificial.
     /// </summary>
-    public static Vector3 GetNetPull(Vector3 position, out float artificialShare)
+    public static Vector3 GetNetPull(Vector3 position, out float artificialShare) =>
+        GetNetPull(position, Vector3.zero, out artificialShare);
+
+    /// <summary>Largest angle (deg) the artificial lights can bend the natural (horizon) direction.</summary>
+    public static float MaxArtificialDeviation = 28f;
+
+    /// <summary>
+    /// Natural light (the brighter sky over the sea) is the main reference; artificial lights add their pull, but
+    /// the resulting direction can only turn away from the natural one by <see cref="MaxArtificialDeviation"/>
+    /// degrees (they confuse and deviate, they do not take over). With 'facing' (the hatchling's forward), sources
+    /// in front of it weigh more than those behind (they are what it sees). Magnitude = how strongly it pulls.
+    /// </summary>
+    public static Vector3 GetNetPull(Vector3 position, Vector3 facing, out float artificialShare)
     {
-        Vector3 net = Vector3.zero;
-        float total = 0f, art = 0f;
+        Vector3 nat = Vector3.zero, art = Vector3.zero;
+        float natW = 0f, artW = 0f;
+        bool useFacing = facing.sqrMagnitude > 0.01f;
         foreach (LightSource source in All)
         {
             float value = source.GetInfluence(position);
@@ -70,12 +96,19 @@ public class LightSource : MonoBehaviour
             // (otherwise it would circle below the bulb forever instead of being able to crawl away)
             value *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1.4f, dir.magnitude));
             if (value <= 0f) continue;
-            net += dir.normalized * value;
-            total += value;
-            if (source.artificial) art += value;
+            Vector3 n = dir.normalized;
+            if (useFacing) value *= Mathf.Lerp(0.45f, 1f, (Vector3.Dot(facing, n) + 1f) * 0.5f);
+            if (source.artificial) { art += n * value; artW += value; }
+            else { nat += n * value; natW += value; }
         }
-        artificialShare = total > 0f ? art / total : 0f;
-        return net;
+        float total = natW + artW;
+        artificialShare = total > 0f ? artW / total : 0f;
+        if (nat.sqrMagnitude < 1e-6f) return art;          // no view of the horizon: only the artificial lights
+        Vector3 combined = nat + art;
+        if (combined.sqrMagnitude < 1e-6f) return nat;
+        float angle = Mathf.Clamp(Vector3.SignedAngle(nat, combined, Vector3.up), -MaxArtificialDeviation, MaxArtificialDeviation);
+        float mag = Mathf.Max(nat.magnitude, Mathf.Min(combined.magnitude, nat.magnitude * 1.6f));
+        return Quaternion.Euler(0f, angle, 0f) * nat.normalized * mag;
     }
 
     /// <summary>Devuelve la fuente con más influencia sobre una posición (o null).</summary>

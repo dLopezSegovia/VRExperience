@@ -33,6 +33,11 @@ namespace SameShore
         [SerializeField] private float haloSize = 0.32f;
         [SerializeField] private float spanLightIntensity = 2.4f;
         [SerializeField] private float spanLightRange = 6f;
+        [Tooltip("Sag per span in metres (-1 = sagPerMetre * length). Index = span (hook i-1 -> hook i).")]
+        [SerializeField] private float[] spanSag;
+        [Tooltip("Spans that get a real point light (the others glow with halos and pools, and pull the hatchling perceptually).")]
+        [SerializeField] private bool[] spanRealLight;
+        readonly List<LightSource> _sources = new List<LightSource>();
 
         public int Hooked { get; private set; }
         public int HooksTotal => hooks != null ? hooks.Length : 0;
@@ -124,6 +129,9 @@ namespace SameShore
         {
             float len = (b - a).magnitude;
             float sag = len * sagPerMetre;
+            int si = index - 1;
+            if (spanSag != null && si >= 0 && si < spanSag.Length && spanSag[si] >= 0f) sag = spanSag[si];
+            bool real = spanRealLight == null || si < 0 || si >= spanRealLight.Length || spanRealLight[si];
             var pts = MeshKit.Sag(a, b, sag, Mathf.Max(8, Mathf.CeilToInt(len * 4)));
             var cable = new GameObject("Span" + index);
             cable.transform.SetParent(transform, false);
@@ -192,10 +200,22 @@ namespace SameShore
             l.range = spanLightRange;
             l.intensity = spanLightIntensity;
             l.shadows = LightShadows.None;
-            l.enabled = LightsOn;
+            l.renderMode = LightRenderMode.ForcePixel;
             var src = lg.AddComponent<LightSource>();
             src.Strength = lightStrength;
-            _lights.Add(l);
+            if (real)
+            {
+                l.enabled = LightsOn;
+                _lights.Add(l);
+            }
+            else
+            {
+                // perceptual: same pull on the hatchling, no per-pixel light cost (the halos and the pool show it)
+                l.enabled = false;
+                src.Perceptual = true;
+                src.Lit = LightsOn;
+                _sources.Add(src);
+            }
         }
 
         IEnumerator SwitchOn()
@@ -208,6 +228,7 @@ namespace SameShore
                 if (i % 4 == 0) yield return null;
             }
             foreach (var l in _lights) l.enabled = true;
+            foreach (var s in _sources) s.Lit = true;
             foreach (var g in _glows) if (g != null) g.SetActive(true);
             LightsOn = true;
             if (BeachLog.I != null) { BeachLog.I.LightsInstalled = true; BeachLog.I.Record("light string switched on", hooks[0].position); }
@@ -220,6 +241,7 @@ namespace SameShore
             StopAllCoroutines();
             foreach (var b in _bulbs) b.sharedMaterial = bulbOnMaterial;
             foreach (var l in _lights) l.enabled = true;
+            foreach (var s in _sources) s.Lit = true;
             foreach (var g in _glows) if (g != null) g.SetActive(true);
             LightsOn = true;
             if (BeachLog.I != null) BeachLog.I.LightsInstalled = true;

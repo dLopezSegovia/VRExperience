@@ -46,7 +46,7 @@ namespace SameShore
             light = new Color(1f, 0.95f, 0.86f), intensity = 1.35f,
             sky = new Color(0.52f, 0.64f, 0.82f), equator = new Color(0.62f, 0.64f, 0.62f), ground = new Color(0.38f, 0.34f, 0.29f),
             fog = new Color(0.72f, 0.8f, 0.9f), fogDensity = 0.0032f,
-            deep = new Color(0.02f, 0.2f, 0.3f), shallow = new Color(0.12f, 0.48f, 0.5f), skyRefl = new Color(0.5f, 0.68f, 0.88f), foam = new Color(0.95f, 0.97f, 0.98f),
+            deep = new Color(0.02f, 0.13f, 0.22f), shallow = new Color(0.09f, 0.33f, 0.36f), skyRefl = new Color(0.5f, 0.68f, 0.88f), foam = new Color(0.95f, 0.97f, 0.98f),
             glitter = 1.2f
         };
 
@@ -61,8 +61,8 @@ namespace SameShore
 
         static readonly Key Night = new Key
         {
-            light = new Color(0.62f, 0.72f, 1f), intensity = 0.55f,
-            sky = new Color(0.07f, 0.09f, 0.16f), equator = new Color(0.045f, 0.055f, 0.085f), ground = new Color(0.02f, 0.02f, 0.025f),
+            light = new Color(0.64f, 0.73f, 1f), intensity = 0.66f,
+            sky = new Color(0.085f, 0.11f, 0.19f), equator = new Color(0.06f, 0.072f, 0.105f), ground = new Color(0.03f, 0.028f, 0.03f),
             fog = new Color(0.03f, 0.045f, 0.075f), fogDensity = 0.012f,
             deep = new Color(0.01f, 0.03f, 0.06f), shallow = new Color(0.03f, 0.09f, 0.11f), skyRefl = new Color(0.07f, 0.1f, 0.18f), foam = new Color(0.55f, 0.6f, 0.68f),
             glitter = 3f

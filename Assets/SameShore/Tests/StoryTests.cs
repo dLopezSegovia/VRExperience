@@ -374,11 +374,11 @@ namespace SameShore.Tests
             var model = Turtle.transform.Find("HatchlingModel");
             var head = model.GetComponentsInChildren<Renderer>();
             bool headHidden = true, bodyShown = false;
+            // rigged hawksbill: the head bone is collapsed (the camera is its eyes), the body/flippers render
+            foreach (var t in model.GetComponentsInChildren<Transform>())
+                if (t.name.StartsWith("Head.001")) headHidden &= t.lossyScale.x < 0.01f;
             foreach (var r in head)
-            {
-                if (r.name == "Head" || r.name == "EyeL" || r.name == "EyeR" || r.name == "Beak") headHidden &= r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
-                if (r.name.StartsWith("FlipperF") && r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly) bodyShown = true;
-            }
+                if (r.enabled && r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly && r.sharedMaterial != null && r.sharedMaterial.name.StartsWith("Hawksbill") && !r.sharedMaterial.name.Contains("Eye")) bodyShown = true;
             Vector3 hf = Turtle.transform.InverseTransformPoint(PlayerRig.Head.position);
             T.Check($"Own head not drawn over the camera, front flippers visible below (eyes {hf.z * 100:F1} cm ahead of the body centre)", headHidden && bodyShown && hf.z > 0.03f);
             // crawl a little: the eyes stay on the body, no rising, no going under the sand

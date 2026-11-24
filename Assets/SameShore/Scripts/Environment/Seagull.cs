@@ -274,11 +274,18 @@ namespace SameShore
             }
         }
 
-        static void Wing(Transform t, Quaternion rest, float flapDeg, float sweepDeg, int side)
+        void Wing(Transform t, Quaternion rest, float flapDeg, float sweepDeg, int side)
         {
             if (t == null) return;
-            // flap around the bird's long axis (local Z), sweep back around the vertical axis (local Y)
-            t.localRotation = Quaternion.AngleAxis(sweepDeg * side, Vector3.up) * Quaternion.AngleAxis(flapDeg * side, Vector3.forward) * rest;
+            // flap around the bird's long axis, sweep back around its vertical axis. The axes are the body's, expressed
+            // in the wing's parent space, so this works for wing pivots and for the bones of the rigged gull alike.
+            Transform frame = body != null ? body : transform;
+            Transform p = t.parent;
+            Vector3 upL = p != null ? p.InverseTransformDirection(frame.up) : frame.up;
+            Vector3 fwdL = p != null ? p.InverseTransformDirection(frame.forward) : frame.forward;
+            // the side comes from where the wing actually is (the rig's L/R naming does not matter)
+            int s = frame.InverseTransformPoint(t.position).x >= 0f ? 1 : -1;
+            t.localRotation = Quaternion.AngleAxis(sweepDeg * s, upL) * Quaternion.AngleAxis(flapDeg * s, fwdL) * rest;
         }
     }
 }

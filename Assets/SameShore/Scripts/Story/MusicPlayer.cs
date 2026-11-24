@@ -15,7 +15,7 @@ namespace SameShore
         [SerializeField] private PokeButton playButton;
         [SerializeField] private PokeButton volumeButton;
         [SerializeField] private Renderer statusLed;
-        [SerializeField] private float[] volumeLevels = { 0.22f, 0.36f, 0.5f };
+        [SerializeField] private float[] volumeLevels = { 0.45f, 0.65f, 0.85f };
 
         public bool IsOn => source != null && source.isPlaying && !_paused;
         public int VolumeLevel { get; private set; }
@@ -80,7 +80,7 @@ namespace SameShore
         {
             if (source == null || Overridden) return;
             float target = IsOn ? BaseVolume * PerceptionGain : 0f;
-            source.volume = Mathf.MoveTowards(source.volume, Mathf.Min(target, 0.85f), Time.deltaTime * 0.6f);
+            source.volume = Mathf.MoveTowards(source.volume, Mathf.Min(target, 1f), Time.deltaTime * 0.6f);
         }
 
         void UpdateLed()
