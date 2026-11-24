@@ -128,3 +128,41 @@ altavoz, las olas se atenúan con ella y vuelven al alejarse.
   6000.6.4f1 → Add modules → *Android Build Support* (+ OpenJDK + Android SDK & NDK) → abrir el proyecto →
   `Same Shore → Quest 3 → Build APK` (configura el proyecto y deja `Builds/Quest/SameShore.apk`) → instalar con
   `adb install -r Builds/Quest/SameShore.apk` o Meta Quest Developer Hub.
+
+## 8. Resultados de las pruebas (Unity 6000.6.4f1, modo batch, sin visor)
+
+* Constructor + validador: **VALIDATION OK** (sin scripts perdidos ni referencias nulas), sin errores de compilación,
+  sin materiales rosas (todos los modelos nuevos se reasignan a materiales URP/Lit del proyecto).
+* Pruebas en Play Mode con entrada simulada (`SameShoreSmokeTest`):
+  - `-Mode turtle`: **36/36** (cámara en los ojos a 8,3 cm, límites del pasillo, ataques de gaviota, atracción y
+    deslumbramiento de las luces con tope del 50 %, música, hoyo, bolsa, gigante y flash, final, menú).
+  - `-Mode late`: **48/48** (linterna, nido, paseo nocturno grabado, foto con flash y Acto II completo).
+  - `-Mode human`: **6/6** (todas las actividades se pueden saltar dejando su rastro; la guirnalda queda con 6 tramos;
+    continúa en el Acto II con la misma playa).
+  - No se ha vuelto a ejecutar el modo `full` (más de 20 min con lanzamientos de latas simulados) ni `xr`.
+* **Build Windows PCVR**: `Builds/PCVR/SameShore.exe` correcta (367 MB, 0 errores). Arranque de 45 s sin visor:
+  0 excepciones de scripts (OpenXR no inicializa sin runtime/visor conectado, como es de esperar).
+* Capturas: `Logs/Overhaul/` (carpeta `Logs` ignorada por Git): `iter1`…`iter7` son las iteraciones de render
+  (vista general de día/noche, campamento, primeros planos del kit, cría y nido, vista hacia el mar, recorrido de la
+  tortuga), `views_turtle`, `views_late` y `views_human` son vistas en Play Mode (la guirnalda encendida a ambos
+  lados desde 8 cm y desde los ojos del humano, el gigante, el final), y `sheet*.png` las hojas comparativas por
+  iteración (`sheet1_*` = primera integración, `s6_*`/`s7` = estado final). Las capturas antiguas de `Logs/Views`
+  (estado previo) se regeneraron con las pruebas; para comparar con el estado anterior basta con abrir el tag
+  `restore/pre-visual-overhaul-2026-11-24`.
+
+## 9. Pendiente / requiere comprobación física con las Quest 3
+
+* **APK**: falta el módulo Android de Unity (ver §7). La configuración está aplicada; la build es un clic.
+* **Rendimiento real a 90 Hz** en el visor (no se puede medir en el Editor): vigilar con OVR Metrics Tool el coste de
+  las 4 luces de la guirnalda, el post-procesado de la visión de la cría y la cámara del móvil. Palancas rápidas si
+  no llega: escala de render 0,9 en `Mobile_RPAsset`, `spanRealLight` a 2 tramos en la guirnalda, 72/80 Hz en
+  `QuestPerformance.preferredRefreshRate`.
+* El rig del humano es automático: revisar en el visor hombros y codos en poses extremas (brazos por encima de la
+  cabeza) y que las manos colapsadas no dejen ver el muñón con los mandos en la mano.
+* Pose de los objetos sostenidos con los mandos Touch Plus reales (linterna, móvil, pala), lanzamiento de la
+  pelota y las latas, y tamaño/legibilidad de la tarjeta de controles.
+* Intensidad de la viñeta de confort (0,38) y la desviación máxima por luces (28°) son valores de diseño: ajustar
+  tras probar con varias personas.
+* Las gaviotas posadas pliegan las alas solo en ejecución (en las capturas de editor aparecen con las alas extendidas).
+* Licencias: los modelos de la tortuga y la gaviota son **no comerciales** y el humano es de **uso personal/estudiante**:
+  válidos para el máster, no para distribución comercial (ver `CREDITS.md`).

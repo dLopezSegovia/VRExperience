@@ -11,6 +11,13 @@ peligros de la tortuga.
 - Dispositivo de referencia: **Meta Quest 3** (build Android, o PCVR con Meta Quest Link)
 - Escena principal: **`Assets/SameShore/Scenes/SameShore.unity`** (índice 0 en Build Settings)
 
+> **Renovación visual y controles de Quest 3 (24-11-2026, rama `feature/visual-overhaul-quest3`):** modelos nuevos
+> (humano riggeado, tortuga carey, gaviota, tumbona, sombrilla, nevera, radio, pelota), guirnalda reubicada a ambos
+> lados del recorrido, nueva percepción de la luz de la tortuga, mezcla de sonido, arena seca/húmeda/guijarros,
+> optimización para Quest 3, tarjeta de controles y viñeta de confort. Detalles, resultados de las pruebas y
+> pendientes: **[RENOVACION_VISUAL_QUEST3.md](RENOVACION_VISUAL_QUEST3.md)**. Algunas descripciones de más abajo
+> (guirnalda en zigzag, volúmenes) corresponden a la versión anterior.
+
 ---
 
 ## Cómo abrir y ejecutar
