@@ -48,9 +48,11 @@ namespace SameShore.EditorTools
             new Vector2(-3.0f, 19.0f), new Vector2(-2.95f, 15.2f), new Vector2(-2.7f, 11.6f)    // left side
         };
         /// <summary>Hook height per post (the two at the nest end carry the high crossing span).</summary>
-        static readonly float[] PostHookHeight = { 1.62f, 1.62f, 2.2f, 2.2f, 1.62f, 1.62f };
+        /// QA (Quest 3 tests): the posts were too tall to clip the string comfortably. Side hooks now at chest height
+        /// (1.25 m, reachable without stretching), the two at the nest end a little higher (1.5 m) for the crossing span.
+        static readonly float[] PostHookHeight = { 1.25f, 1.25f, 1.5f, 1.5f, 1.25f, 1.25f };
         /// <summary>Sag per span (metres, -1 = default festoon sag). Span 3 crosses the corridor behind the nest: shallow.</summary>
-        static readonly float[] SpanSag = { -1f, -1f, 0.32f, 0.16f, 0.32f, -1f };
+        static readonly float[] SpanSag = { -1f, -1f, 0.16f, 0.08f, 0.16f, -1f };
         /// <summary>Spans with a real point light (Quest budget: 4); the others glow with halos/pools and pull perceptually.</summary>
         static readonly bool[] SpanRealLight = { true, true, false, false, true, true };
         static readonly Vector2 PhotoTurtleXY = new Vector2(1.0f, 2.6f);
@@ -276,6 +278,8 @@ namespace SameShore.EditorTools
             if (g == null) g = go.AddComponent<VRGrabbable>();
             g.displayName = label;
             g.throwable = throwable;
+            // QA: every grabbable comes back if it is lost (sea, under the sand, thrown away); tasks never block
+            if (go.GetComponent<RecoverableItem>() == null) go.AddComponent<RecoverableItem>();
             return g;
         }
 
@@ -1057,7 +1061,7 @@ namespace SameShore.EditorTools
                 marker.SetActive(false);
                 return h;
             }
-            hooks.Add(Hook("UmbrellaHook", umbrella.position + Vector3.up * 1.62f + umbrella.right * 0.03f, root));
+            hooks.Add(Hook("UmbrellaHook", umbrella.position + Vector3.up * 1.3f + umbrella.right * 0.03f, root));
             for (int i = 0; i < PostXY.Length; i++)
             {
                 Vector3 g = LX(PostXY[i]);
@@ -1070,10 +1074,12 @@ namespace SameShore.EditorTools
                 Prim(PrimitiveType.Sphere, "PoleCap", root, g + Vector3.up * top, new Vector3(0.075f, 0.03f, 0.075f), M["PostWood"], false);
                 hooks.Add(Hook("PostHook" + (i + 1), g + Vector3.up * hh, root));
             }
-            // the reel, leaning on the umbrella pole
+            // the reel, standing upright on its flange next to the umbrella pole. QA: it used to lie on its side, a
+            // cylinder on the sloping beach: knocked or dropped, it rolled down into the sea ("lights in the water").
             var reel = new GameObject("LightReel");
             reel.transform.SetParent(root, false);
-            reel.transform.SetPositionAndRotation(MeshKit.OnGround(umbrella.position + umbrella.right * 0.35f - umbrella.forward * 0.2f, 0.09f), Quaternion.Euler(0, 30, 90));
+            Vector3 reelSpot = umbrella.position + umbrella.right * 0.35f - umbrella.forward * 0.2f;
+            reel.transform.SetPositionAndRotation(new Vector3(reelSpot.x, MeshKit.GroundY(reelSpot) + 0.072f, reelSpot.z), Quaternion.Euler(0, 30, 0));
             LocalMesh("Spool", reel.transform, Saved("Reel", () => MeshKit.Lathe("r", new[]
             {
                 new Vector2(0.02f, -0.07f), new Vector2(0.09f, -0.07f), new Vector2(0.09f, -0.06f), new Vector2(0.05f, -0.06f),
@@ -1089,6 +1095,9 @@ namespace SameShore.EditorTools
             rc.radius = 0.09f; rc.height = 0.16f; rc.direction = 1;
             var rg = MakeGrab(reel, 0.8f, "string of lights", false);
             rg.grabRadius = 0.16f;
+            var rrb = reel.GetComponent<Rigidbody>();
+            rrb.angularDamping = 4f;          // a dropped reel settles instead of rolling away
+            rrb.linearDamping = 0.4f;
 
             var gar = root.gameObject.AddComponent<LightGarland>();
             Set(reel.AddComponent<GarlandReel>(), "garland", gar);
@@ -1149,6 +1158,7 @@ namespace SameShore.EditorTools
             g.poseEuler = new Vector3(-15f, 0, 0);
             g.desktopOffset = new Vector3(0.06f, -0.12f, 0.32f);
             g.desktopEuler = Vector3.zero;
+            phone.AddComponent<PhonePocket>();   // QA: lives in the hip pocket, never floats in the air
             var pc = phone.AddComponent<PhoneCamera>();
             Set(pc, "previewCamera", cam);
             Set(pc, "screen", screen.GetComponent<MeshRenderer>());

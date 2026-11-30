@@ -200,7 +200,10 @@ namespace SameShore.EditorTools
             var model = Model(NewArt + "/Seagull_Rigged.fbx", bodyPivot, "Model");
             Remap(model, new Dictionary<string, Material>(), M["GullNew"]);
             model.transform.localPosition = Vector3.zero;
-            model.transform.localRotation = Quaternion.Euler(0, 180, 0);   // imported facing -Z
+            // QA fix (the gull flew backwards): measured on the rig (QAProbe), the head/neck bone chain points to the
+            // model's -Z and the tail and trailing feet to +Z, i.e. the FBX already faces +Z after import. The old
+            // 180 deg turn put the tail first. Seagull steers its transform's +Z along the velocity.
+            model.transform.localRotation = Quaternion.identity;
             var b = PointBounds(PosedVertices(model));
             model.transform.localScale *= 1.3f / Mathf.Max(0.01f, b.size.x);   // herring gull: ~1.3 m wingspan
             b = PointBounds(PosedVertices(model));
@@ -243,7 +246,9 @@ namespace SameShore.EditorTools
             follow = model.AddComponent<SkinnedBodyFollow>();
             follow.links = links.ToArray();
             follow.restForward = Vector3.forward;
-            if (firstPerson) follow.hideBone = B("Head");
+            // root bone at its pivot, the rest attached to their parents + IK chains on the rig's own lengths (no neck gap)
+            follow.followPositions = false;
+            if (firstPerson) { follow.hideBone = B("Head"); follow.hideArmNearCamera = 0.17f; }
             float Len(string a, string b) => (B(b).position - B(a).position).magnitude;
             lengths = new Dictionary<string, float>
             {

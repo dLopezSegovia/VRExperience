@@ -42,11 +42,99 @@ namespace SameShore
             }
         }
 
+        /// <summary>
+        /// Human walking stick. Two controllers: left stick (walk + strafe). One controller: that controller's stick,
+        /// forward/back only (left/right is the turn), so the whole day can be played with either hand.
+        /// </summary>
+        public static Vector2 MoveStick
+        {
+            get
+            {
+                if (!ControlScheme.OneHand) return LeftStick;
+                Vector2 s = HandStick(ControlScheme.MainHand);
+                Vector2 k = KeyStick(true);
+                if (k.sqrMagnitude > s.sqrMagnitude) return k;
+                // axis dominance: a diagonal push either walks or turns, never both
+                return Mathf.Abs(s.y) >= Mathf.Abs(s.x) * 0.8f ? new Vector2(0f, s.y) : Vector2.zero;
+            }
+        }
+
+        /// <summary>Human turning stick (snap turns). One controller: the same stick pushed left/right.</summary>
+        public static Vector2 TurnStick
+        {
+            get
+            {
+                if (!ControlScheme.OneHand) return RightStick;
+                Vector2 s = HandStick(ControlScheme.MainHand);
+                Vector2 k = KeyStick(false);
+                if (k.sqrMagnitude > s.sqrMagnitude) return k;
+                return Mathf.Abs(s.x) > Mathf.Abs(s.y) * 1.25f ? new Vector2(s.x, 0f) : Vector2.zero;
+            }
+        }
+
+        public static Vector2 HandStick(Hand h) =>
+            OVRInput.Get(h == Hand.Left ? OVRInput.Axis2D.PrimaryThumbstick : OVRInput.Axis2D.SecondaryThumbstick);
+
         public static bool TriggerDown(Hand h) =>
             OVRInput.GetDown(h == Hand.Left ? OVRInput.Button.PrimaryIndexTrigger : OVRInput.Button.SecondaryIndexTrigger)
             || (h == Hand.Right && KeyDown(KeyId.F));
 
         public static bool AnyTriggerDown => TriggerDown(Hand.Left) || TriggerDown(Hand.Right);
+
+        /// <summary>A (right) / X (left): the lower face button of that controller.</summary>
+        public static bool PrimaryDown(Hand h) =>
+            OVRInput.GetDown(h == Hand.Left ? OVRInput.Button.Three : OVRInput.Button.One);
+
+        /// <summary>B (right) / Y (left) pressed this frame.</summary>
+        public static bool SecondaryDown(Hand h) =>
+            OVRInput.GetDown(h == Hand.Left ? OVRInput.Button.Four : OVRInput.Button.Two);
+
+        public static bool SecondaryHeld(Hand h) =>
+            OVRInput.Get(h == Hand.Left ? OVRInput.Button.Four : OVRInput.Button.Two);
+
+        public static bool SecondaryUp(Hand h) =>
+            OVRInput.GetUp(h == Hand.Left ? OVRInput.Button.Four : OVRInput.Button.Two);
+
+        /// <summary>Objectives panel: click either thumbstick (works with one controller) or H.</summary>
+        public static bool ObjectivesToggleDown =>
+            OVRInput.GetDown(OVRInput.Button.PrimaryThumbstick) || OVRInput.GetDown(OVRInput.Button.SecondaryThumbstick) || KeyDown(KeyId.H);
+
+        static float _bHeldSince = -1f;
+        static int _bFrame = -1;
+        static bool _bLongFired, _bShortFired, _bLongNow;
+
+        static void UpdateB()
+        {
+            if (_bFrame == Time.frameCount) return;
+            _bFrame = Time.frameCount;
+            _bShortFired = _bLongNow = false;
+            bool held = SecondaryHeld(Hand.Left) || SecondaryHeld(Hand.Right);
+            if (held)
+            {
+                if (_bHeldSince < 0f) { _bHeldSince = Time.unscaledTime; _bLongFired = false; }
+                if (!_bLongFired && Time.unscaledTime - _bHeldSince > 0.8f) { _bLongFired = true; _bLongNow = true; }
+            }
+            else if (_bHeldSince >= 0f)
+            {
+                if (!_bLongFired) _bShortFired = true;
+                _bHeldSince = -1f;
+            }
+        }
+
+        /// <summary>B / Y tapped (released before the long press): the controls card.</summary>
+        public static bool ControlsCardDown { get { UpdateB(); return _bShortFired; } }
+
+        /// <summary>
+        /// Pause: the Menu button (left controller) or, so the right controller alone can pause too, holding B / Y.
+        /// </summary>
+        public static bool PauseDown
+        {
+            get
+            {
+                UpdateB();
+                return OVRInput.GetDown(OVRInput.Button.Start) || _bLongNow;
+            }
+        }
 
         /// <summary>A or X (face button, lower).</summary>
         public static bool BurstDown =>
@@ -129,6 +217,10 @@ namespace SameShore
         }
 
         static Vector2 Max(Vector2 a, Vector2 b) => a.sqrMagnitude >= b.sqrMagnitude ? a : b;
+
+        /// <summary>Text for a button of the main hand ("A" / "X").</summary>
+        public static string PrimaryName(Hand h) => h == Hand.Left ? "X" : "A";
+        public static string SecondaryName(Hand h) => h == Hand.Left ? "Y" : "B";
 
         // ------------------------------------------------------------------ haptics
         public static void Haptic(Hand h, float amplitude, float seconds, float frequency = 0.5f)

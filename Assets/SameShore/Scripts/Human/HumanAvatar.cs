@@ -21,13 +21,18 @@ namespace SameShore
         [Header("Proportions (m)")]
         public float torsoLength = 0.56f, upperArm = 0.29f, forearm = 0.26f, thigh = 0.44f, shin = 0.43f;
         public float shoulderHalfWidth = 0.18f, hipHalfWidth = 0.095f, standingHipHeight = 0.95f;
-        public Vector3 neckFromEye = new Vector3(0f, -0.14f, -0.1f);
+        [Tooltip("Head pivot (atlas) relative to the eyes, in the head's yaw+pitch frame (no roll).")]
+        public Vector3 neckFromEye = new Vector3(0f, -0.075f, -0.085f);
+        [Tooltip("From the head pivot down to the base of the neck (where the torso mesh ends).")]
+        public float neckLength = 0.095f;
+        [Tooltip("Extra distance the chest is kept behind the eyes in first person (QA: the chest filled the view).")]
+        public float chestSetback = 0.025f;
         public Vector3 wristFromController = new Vector3(0f, -0.02f, -0.08f);
 
         [Header("Gait")]
-        public float stepThreshold = 0.28f;
-        public float stepDuration = 0.32f;
-        public float stepHeight = 0.08f;
+        public float stepThreshold = 0.32f;
+        public float stepDuration = 0.34f;
+        public float stepHeight = 0.07f;
 
         [Header("Hands")]
         [Tooltip("Show the mitten hands only when the controller hands are not drawn (desktop / untracked).")]
@@ -122,7 +127,7 @@ namespace SameShore
             Vector3 fwd = yaw * Vector3.forward, right = yaw * Vector3.right;
 
             // ---- torso
-            Vector3 neck = head.position + Quaternion.Euler(0, headYaw, 0) * new Vector3(neckFromEye.x, 0, neckFromEye.z) + Vector3.up * neckFromEye.y;
+            Vector3 neck = NeckBase(head, fwd);
             float hipY = Mathf.Min(floor + standingHipHeight, neck.y - torsoLength * 0.95f);
             Vector3 hips = new Vector3(neck.x, hipY, neck.z) - fwd * 0.03f;
             Vector3 spine = neck - hips;
@@ -146,12 +151,25 @@ namespace SameShore
             Leg(hipR, _right, fwd, right, thighR, shinR, footR);
         }
 
+        /// <summary>
+        /// Base of the neck from the eyes: the head turns and nods around its pivot (atlas), so looking down moves the
+        /// eyes forward/down over the chest instead of dragging the whole torso forward under the camera (which made
+        /// the chest fill the view). Roll is ignored; pitch is limited to a human range.
+        /// </summary>
+        Vector3 NeckBase(Transform head, Vector3 bodyFwd)
+        {
+            Vector3 f = head.forward;
+            float pitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg, -50f, 70f);
+            Quaternion hr = Quaternion.Euler(pitch, head.eulerAngles.y, 0f);
+            Vector3 atlas = head.position + hr * neckFromEye;
+            return atlas + Vector3.down * neckLength - bodyFwd * chestSetback;
+        }
+
         void SeatedPose(Transform head)
         {
             Vector3 f = Flat(_seat.forward), r = Vector3.Cross(Vector3.up, f);
             _bodyYaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
-            float headYaw = head.eulerAngles.y;
-            Vector3 neck = head.position + Quaternion.Euler(0, headYaw, 0) * new Vector3(neckFromEye.x, 0, neckFromEye.z) + Vector3.up * neckFromEye.y;
+            Vector3 neck = NeckBase(head, f);
             Vector3 hips = _seat.position + Vector3.up * 0.06f - f * 0.04f;
             Vector3 spine = neck - hips;
             Place(torso, hips, spine, f, Mathf.Clamp(spine.magnitude / torsoLength, 0.85f, 1.1f));

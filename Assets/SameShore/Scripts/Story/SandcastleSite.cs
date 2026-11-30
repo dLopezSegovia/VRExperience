@@ -80,9 +80,10 @@ namespace SameShore
         {
             if (pail == null || pail.Full || pail.UpsideDown) return false;
             Vector3 mouth = pail.transform.position + pail.transform.up * 0.18f;
-            if ((s.Tip - mouth).magnitude > 0.22f) return false;
-            // tip the blade (or just hold it over the pail, desktop): the shovelful drops in
-            if (Vector3.Dot(s.transform.up, Vector3.up) > 0.5f && !DesktopTestingMode.Active) return false;
+            // QA: more tolerant (players struggled to aim): the tip anywhere over the mouth, a moderate tilt is enough
+            Vector3 d = s.Tip - mouth;
+            if (new Vector2(d.x, d.z).magnitude > 0.2f || d.y > 0.3f || d.y < -0.12f) return false;
+            if (Vector3.Dot(s.transform.up, Vector3.up) > 0.8f && !DesktopTestingMode.Active) return false;
             Pour(s);
             return true;
         }
@@ -91,22 +92,30 @@ namespace SameShore
         {
             s.SetLoaded(false);
             pail.AddScoop();
+            Pours++;
             _dust.transform.position = s.Tip;
             _dust.Emit(18);
             AudioOneShot.PlayAt(SameShoreAssets.I.Clip("sand_dump"), s.Tip, 0.8f, 0.4f, 8f);
             XRInput.HapticBoth(0.2f, 0.06f);
         }
 
-        /// <summary>Trigger with the shovel: dig if it is over the dig spot, otherwise pour into the pail if near.</summary>
+        /// <summary>
+        /// Trigger with the shovel (no need to let go of it): dig if the blade is near the dig spot, or pour the load
+        /// into the pail if the shovel is near it. Desktop keeps a longer reach (no arm to lean with).
+        /// </summary>
         public void ShovelAction(BeachShovel s)
         {
+            float reach = DesktopTestingMode.Active ? 1.8f : 0.6f;
             if (!s.Loaded)
             {
                 Vector3 tip = s.Tip;
-                if (new Vector2(tip.x - digSpot.position.x, tip.z - digSpot.position.z).magnitude < digRadius + 1.8f) Dig(s);
+                if (new Vector2(tip.x - digSpot.position.x, tip.z - digSpot.position.z).magnitude < digRadius + reach) Dig(s);
             }
-            else if (pail != null && !pail.Full && (s.Tip - pail.transform.position).magnitude < 2.6f) Pour(s);
+            else if (pail != null && !pail.Full && !pail.UpsideDown && (s.Tip - pail.transform.position).magnitude < (DesktopTestingMode.Active ? 2.6f : 0.75f)) Pour(s);
         }
+
+        /// <summary>Shovelfuls poured into the pail over the whole activity (tests: the count matches the gauge).</summary>
+        public int Pours { get; private set; }
 
         /// <summary>Trigger with the pail (desktop): flip it onto the plot, or lift it to reveal the tower.</summary>
         public void PailAction(SandPail p)
@@ -180,7 +189,8 @@ namespace SameShore
             slot.gameObject.SetActive(true);
             StartCoroutine(Settle(slot));
             pail.Empty();
-            if (Towers == 0) pail.ScoopsToFill = 2; // the second tower needs a little less sand (the plot is already wet)
+            // QA: always the same amount of sand per tower (it used to drop to 2 after the first one, so the number of
+            // shovelfuls changed during and between games)
             Towers++;
             _dust.transform.position = slot.position + Vector3.up * 0.05f;
             _dust.Emit(30);

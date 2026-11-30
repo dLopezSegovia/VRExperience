@@ -75,32 +75,50 @@ namespace SameShore
             Apply(target);
         }
 
-        /// <summary>Brief coloured flash (e.g. a seagull strike) that returns to the current fade state.</summary>
+        /// <summary>
+        /// Brief coloured flash (a gull strike, a camera flash) on its own layer over the fade. QA fix: the old version
+        /// swapped the fade colour and restored "the previous one" at the end, so two overlapping flashes (e.g. the
+        /// giant's white photo flash and a gull strike) left the fade colour WHITE for good, and every later fade
+        /// (checkpoint, recalibration, the gull's capture) went to a full white screen. Now the fade colour is never
+        /// touched by a flash, and concurrent flashes simply take the strongest value.
+        /// </summary>
         public void Flash(Color c, float peak, float seconds) => StartCoroutine(RunFlash(c, peak, seconds));
+
+        Color _flashColor;
+        float _flashAlpha;
+        int _flashes;
 
         IEnumerator RunFlash(Color c, float peak, float seconds)
         {
             EnsureSphere();
-            Color baseColor = color;
-            float baseAlpha = Alpha;
-            color = c;
+            _flashes++;
             for (float t = 0; t < seconds; t += Time.unscaledDeltaTime)
             {
-                Apply(Mathf.Max(baseAlpha, peak * (1f - t / seconds)));
+                float a = peak * (1f - t / seconds);
+                if (a >= _flashAlpha || _flashes == 1) { _flashColor = c; _flashAlpha = a; }
+                Apply(Alpha);
                 yield return null;
             }
-            color = baseColor;
-            Apply(baseAlpha);
+            _flashes--;
+            if (_flashes <= 0) { _flashes = 0; _flashAlpha = 0f; }
+            Apply(Alpha);
         }
+
+        /// <summary>Current flash veil (tests: comfort of the glare).</summary>
+        public float FlashAlpha => _flashAlpha;
+        public Color FadeColor => color;
 
         void Apply(float a)
         {
             Alpha = a;
             if (_mat == null) return;
-            Color c = color;
-            c.a = a;
+            // flash composited over the fade ("over" operator), so the fade colour itself never changes
+            float fa = Mathf.Clamp01(_flashAlpha);
+            float outA = fa + a * (1f - fa);
+            Color c = outA > 1e-4f ? (_flashColor * fa + color * a * (1f - fa)) / outA : color;
+            c.a = outA;
             _mat.SetColor("_Color", c);
-            _sphere.SetActive(a > 0.001f);
+            _sphere.SetActive(outA > 0.001f);
         }
     }
 }

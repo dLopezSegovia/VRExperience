@@ -32,6 +32,8 @@ namespace SameShore
         public float grabRadius = 0.13f;
         public string displayName = "";
         public bool grabbingEnabled = true;
+        [Tooltip("Can be pulled to the hand by pointing at it (QA: reach objects without walking around the room).")]
+        public bool distanceGrab = true;
 
         public VRHand Holder { get; private set; }
         public bool IsHeld => Holder != null;
@@ -122,6 +124,12 @@ namespace SameShore
         internal void Use(VRHand h)
         {
             foreach (var u in GetComponents<IVRUsable>()) u.OnUse(h);
+        }
+
+        /// <summary>A / X while held: the object's own button (torch switch, phone shutter).</summary>
+        internal void Press(VRHand h)
+        {
+            foreach (var u in GetComponents<IVRPressable>()) u.OnPress(h);
         }
 
         void OnCollisionEnter(Collision c)

@@ -7,8 +7,16 @@ namespace SameShore
 {
     /// <summary>
     /// One hand of the human (one per controller). Grip = grab / release (throw), trigger = use the held
-    /// object. In Desktop Testing mode the right hand is driven by the mouse: E or left click grabs what is
-    /// under the crosshair, the same again throws/drops it (towards the crosshair), F or right click uses it.
+    /// object, A/X = the held object's own button (torch, phone shutter). In Desktop Testing mode the right hand is
+    /// driven by the mouse: E or left click grabs what is under the crosshair, the same again throws/drops it
+    /// (towards the crosshair), F or right click uses it.
+    ///
+    /// QA (Quest 3 tests): objects can be grabbed from a distance by pointing the controller at them (cone around
+    /// the controller's forward, line of sight required, the best-aligned object wins and the current choice is
+    /// sticky so neighbours do not flicker). Grip pulls the object to the hand along an arc that rises over whatever
+    /// is in the way (it never flies through the cooler or the chair), then it is held exactly like a direct grab.
+    /// Buttons can also be pressed from a distance (point + trigger). What a hand would grab glows (Highlighter)
+    /// instead of the old hover circle. In one-controller mode only the chosen hand interacts.
     /// </summary>
     [DefaultExecutionOrder(150)]
     public class VRHand : MonoBehaviour
@@ -16,6 +24,10 @@ namespace SameShore
         public Hand hand = Hand.Right;
         [SerializeField] private float desktopReach = 3.2f;
         [SerializeField] private float velocityWindow = 0.09f;
+        [Header("Distance grab")]
+        [SerializeField] private float distanceGrabRange = 3.2f;
+        [SerializeField] private float distanceGrabAngle = 12f;
+        public static bool DistanceGrabEnabled = true;
 
         public static VRHand Left, Right;
         public static VRHand Get(Hand h) => h == Hand.Left ? Left : Right;
@@ -46,7 +58,18 @@ namespace SameShore
         Vector3 _relPos;
         Vector3 _desktopThrowTarget;
         bool _desktopThrowPending;
-        GameObject _hoverRing;
+        LineRenderer _ray;
+        float _pullT = 1f, _pullDur;
+        Vector3 _pullFrom, _pullCtrl;
+        int _pullFrame = -1;
+        Quaternion _pullFromRot;
+
+        /// <summary>The object this hand would pull from a distance (pointing), if any.</summary>
+        public VRGrabbable DistantTarget { get; private set; }
+        /// <summary>A world button this hand points at (trigger presses it).</summary>
+        public PokeButton AimedButton { get; private set; }
+        public bool Pulling => Held != null && _pullT < 1f;
+        public int DistanceGrabs { get; private set; }
 
         Transform Anchor
         {
@@ -79,7 +102,8 @@ namespace SameShore
         bool Active()
         {
             var gm = GameManager.Instance;
-            return Enabled && gm != null && gm.Current == GameState.Human && PlayerRig.Head != null && Mathf.Abs(PlayerRig.Scale - 1f) < 0.01f;
+            return Enabled && gm != null && gm.Current == GameState.Human && PlayerRig.Head != null && Mathf.Abs(PlayerRig.Scale - 1f) < 0.01f &&
+                   (Desktop || ControlScheme.HandAllowed(hand));
         }
 
         void Update()
@@ -90,7 +114,9 @@ namespace SameShore
             {
                 if (Held != null) ForceRelease();
                 Hovered = null;
-                ShowHover(null);
+                DistantTarget = null;
+                AimedButton = null;
+                ShowRay(null, Vector3.zero);
                 if (hand == Hand.Right) DesktopPrompt = null;
                 return;
             }
@@ -103,19 +129,43 @@ namespace SameShore
             var trig = hand == Hand.Left ? OVRInput.Button.PrimaryIndexTrigger : OVRInput.Button.SecondaryIndexTrigger;
             UseDown = OVRInput.GetDown(trig);
             UseHeld = OVRInput.Get(trig);
+            bool menuOpen = UIPanel.AnyInteractiveVisible;
 
             if (Held == null)
             {
                 Hovered = FindNearest(a.position);
-                ShowHover(Hovered);
-                if (OVRInput.GetDown(grip) && Hovered != null) Grab(Hovered);
+                DistantTarget = Hovered == null && DistanceGrabEnabled && !menuOpen ? FindDistant(a, DistantTarget) : null;
+                AimedButton = Hovered == null && DistantTarget == null && !menuOpen ? FindButton(a) : null;
+                VRGrabbable candidate = Hovered != null ? Hovered : DistantTarget;
+                if (candidate != null) Highlighter.Request(candidate.gameObject, Highlighter.Aimed);
+                if (AimedButton != null) Highlighter.Request(AimedButton.gameObject, Highlighter.Aimed);
+                ShowRay(DistantTarget != null ? DistantTarget.transform : AimedButton != null ? AimedButton.transform : null,
+                        DistantTarget != null ? Center(DistantTarget) : AimedButton != null ? AimedButton.transform.position : Vector3.zero);
+                HoverHaptic(candidate != null ? (UnityEngine.Object)candidate : AimedButton);
+                if (OVRInput.GetDown(grip))
+                {
+                    if (Hovered != null) Grab(Hovered);
+                    else if (DistantTarget != null) PullFromDistance(DistantTarget);
+                }
+                else if (UseDown && AimedButton != null) AimedButton.Press(this);
             }
             else
             {
-                ShowHover(null);
-                if (OVRInput.GetUp(grip)) Release(Velocity, AngularVelocity());
-                else if (UseDown) { Held.Use(this); XRInput.Haptic(hand, 0.3f, 0.04f); }
+                ShowRay(null, Vector3.zero);
+                DistantTarget = null;
+                AimedButton = null;
+                if (OVRInput.GetUp(grip)) Release(Pulling ? Vector3.zero : Velocity, Pulling ? Vector3.zero : AngularVelocity());
+                else if (UseDown && !Pulling) { Held.Use(this); XRInput.Haptic(hand, 0.3f, 0.04f); }
+                else if (XRInput.PrimaryDown(hand) && !Pulling) Held.Press(this);
             }
+        }
+
+        UnityEngine.Object _lastHoverHaptic;
+
+        void HoverHaptic(UnityEngine.Object o)
+        {
+            if (o != null && o != _lastHoverHaptic) XRInput.Haptic(hand, 0.08f, 0.02f);
+            _lastHoverHaptic = o;
         }
 
         void Track(Transform a)
@@ -153,15 +203,165 @@ namespace SameShore
             return best;
         }
 
+        static Vector3 Center(VRGrabbable g)
+        {
+            var cols = g.Colliders;
+            if (cols != null)
+                foreach (var c in cols)
+                    if (c != null && c.enabled && !c.isTrigger) return c.bounds.center;
+            return g.transform.position;
+        }
+
+        /// <summary>
+        /// Distance grab target: inside a cone around the controller's pointing direction (narrower further away,
+        /// widened by the object's own size), visible from the controller, best alignment wins. The current target
+        /// gets a bonus so two cans side by side do not flicker.
+        /// </summary>
+        VRGrabbable FindDistant(Transform a, VRGrabbable current)
+        {
+            Vector3 o = a.position, d = a.forward;
+            VRGrabbable best = null;
+            float bestScore = float.MaxValue;
+            Transform root = PlayerRig.Root;
+            foreach (var g in VRGrabbable.All)
+            {
+                if (g == null || !g.grabbingEnabled || g.IsHeld || !g.isActiveAndEnabled || !g.distanceGrab) continue;
+                Vector3 c = Center(g);
+                Vector3 to = c - o;
+                float dist = to.magnitude;
+                if (dist > distanceGrabRange || dist < 0.12f) continue;
+                float size = 0.5f * Bounds(g).size.magnitude;
+                float allowed = Mathf.Lerp(distanceGrabAngle, distanceGrabAngle * 0.55f, dist / distanceGrabRange) + Mathf.Atan2(size, dist) * Mathf.Rad2Deg;
+                float angle = Vector3.Angle(d, to);
+                if (angle > allowed) continue;
+                float score = angle / allowed + dist * 0.04f;
+                if (g == current) score *= 0.7f;
+                if (score >= bestScore) continue;
+                if (Physics.Linecast(o, c, out RaycastHit hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    bool own = hit.rigidbody == g.Body || hit.collider.transform.IsChildOf(g.transform);
+                    bool player = root != null && hit.collider.transform.IsChildOf(root);
+                    if (!own && !player) continue;
+                }
+                best = g;
+                bestScore = score;
+            }
+            return best;
+        }
+
+        PokeButton FindButton(Transform a)
+        {
+            PokeButton best = null;
+            float bestAngle = float.MaxValue;
+            foreach (var b in PokeButton.All)
+            {
+                if (b == null || !b.interactable || !b.isActiveAndEnabled) continue;
+                Vector3 to = b.transform.position - a.position;
+                float dist = to.magnitude;
+                if (dist > distanceGrabRange || dist < 0.08f) continue;
+                float angle = Vector3.Angle(a.forward, to);
+                float allowed = Mathf.Lerp(9f, 5f, dist / distanceGrabRange) + Mathf.Atan2(0.05f, dist) * Mathf.Rad2Deg;
+                if (angle > allowed || angle >= bestAngle) continue;
+                best = b;
+                bestAngle = angle;
+            }
+            return best;
+        }
+
+        void ShowRay(Transform target, Vector3 end)
+        {
+            if (target == null || Desktop)
+            {
+                if (_ray != null) _ray.enabled = false;
+                return;
+            }
+            if (_ray == null)
+            {
+                _ray = gameObject.AddComponent<LineRenderer>();
+                _ray.positionCount = 2;
+                _ray.useWorldSpace = true;
+                _ray.sharedMaterial = SameShoreAssets.I.uiLine;
+                _ray.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _ray.receiveShadows = false;
+                _ray.widthMultiplier = 0.0025f;
+                _ray.colorGradient = new Gradient
+                {
+                    colorKeys = new[] { new GradientColorKey(new Color(1f, 0.88f, 0.65f), 0), new GradientColorKey(new Color(1f, 0.88f, 0.65f), 1) },
+                    alphaKeys = new[] { new GradientAlphaKey(0.0f, 0), new GradientAlphaKey(0.45f, 0.25f), new GradientAlphaKey(0.0f, 1) }
+                };
+            }
+            _ray.enabled = true;
+            _ray.SetPosition(0, Anchor.position);
+            _ray.SetPosition(1, end);
+        }
+
+        /// <summary>Grip while pointing: the object flies to the hand along an obstacle-free arc and is then held.</summary>
+        void PullFromDistance(VRGrabbable g)
+        {
+            Vector3 from = g.transform.position;
+            Quaternion fromRot = g.transform.rotation;
+            Grab(g);
+            HeldPose(g, out Vector3 to, out _);
+            _pullFrom = from;
+            _pullFromRot = fromRot;
+            float dist = (to - from).magnitude;
+            _pullDur = Mathf.Clamp(0.2f + dist * 0.09f, 0.22f, 0.5f);
+            _pullCtrl = ArcControl(g, from, to);
+            _pullT = 0f;
+            DistanceGrabs++;
+            g.transform.SetPositionAndRotation(from, fromRot);
+            AudioOneShot.PlayAt(SameShoreAssets.I.Clip("pickup_rustle"), from, 0.4f, 0.3f, 6f, 1.25f);
+        }
+
+        /// <summary>Bezier control point high enough that the path clears the scenery between the object and the hand.</summary>
+        Vector3 ArcControl(VRGrabbable g, Vector3 from, Vector3 to)
+        {
+            float r = Mathf.Clamp(Bounds(g).extents.magnitude, 0.03f, 0.2f);
+            Transform root = PlayerRig.Root;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 ctrl = (from + to) * 0.5f + Vector3.up * (0.15f + 0.25f * i + 0.08f * (to - from).magnitude);
+                if (ArcClear(g, from, ctrl, to, r, root)) return ctrl;
+            }
+            return (from + to) * 0.5f + Vector3.up * 1.1f;
+        }
+
+        static bool ArcClear(VRGrabbable g, Vector3 a, Vector3 c, Vector3 b, float r, Transform root)
+        {
+            Vector3 prev = a;
+            for (int i = 1; i <= 8; i++)
+            {
+                Vector3 p = Bez(a, c, b, i / 8f);
+                Vector3 d = p - prev;
+                foreach (var h in Physics.SphereCastAll(prev, r * 0.8f, d.normalized, d.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    if (h.rigidbody == g.Body || h.collider.transform.IsChildOf(g.transform)) continue;
+                    if (root != null && h.collider.transform.IsChildOf(root)) continue;
+                    if (h.collider is TerrainCollider && i == 1) continue;
+                    return false;
+                }
+                prev = p;
+            }
+            return true;
+        }
+
+        static Vector3 Bez(Vector3 a, Vector3 c, Vector3 b, float t) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * c + t * t * b;
+
         public void Grab(VRGrabbable g)
         {
             if (g == null || g.IsHeld) return;
             var other = hand == Hand.Left ? Right : Left;
             if (other != null && other.Held == g) other.ForceRelease();
             Held = g;
+            _pullT = 1f;
             Transform a = Anchor;
             _relRot = Quaternion.Inverse(a.rotation) * g.transform.rotation;
             _relPos = a.InverseTransformPoint(g.transform.position);
+            if (!Desktop && !g.usePose && (g.transform.position - a.position).magnitude > 0.2f)
+            {
+                // pulled from afar: hold it just in front of the controller, not at the distance it was grabbed from
+                _relPos = new Vector3(hand == Hand.Left ? 0.02f : -0.02f, -0.02f, 0.07f + Mathf.Clamp(Bounds(g).extents.magnitude, 0f, 0.15f));
+            }
             g.OnGrab(this);
             XRInput.Haptic(hand, 0.25f, 0.05f);
             Follow();
@@ -172,6 +372,7 @@ namespace SameShore
             var g = Held;
             if (g == null) return;
             Held = null;
+            _pullT = 1f;
             g.OnRelease(this, velocity, angular);
         }
 
@@ -225,36 +426,32 @@ namespace SameShore
         {
             if (Held == null || Anchor == null) return;
             HeldPose(Held, out Vector3 p, out Quaternion r);
+            if (_pullT < 1f)
+            {
+                if (Time.frameCount != _pullFrame) { _pullFrame = Time.frameCount; _pullT = Mathf.Min(1f, _pullT + Time.deltaTime / Mathf.Max(0.05f, _pullDur)); }
+                float e = _pullT * _pullT * (3f - 2f * _pullT);
+                p = Bez(_pullFrom, _pullCtrl, p, e);
+                r = Quaternion.Slerp(_pullFromRot, r, e);
+                if (_pullT >= 1f) XRInput.Haptic(hand, 0.3f, 0.05f);
+            }
             Held.transform.SetPositionAndRotation(p, r);
             Held.Body.position = p;
             Held.Body.rotation = r;
         }
 
-        // ------------------------------------------------------------------ hover highlight
-        void ShowHover(VRGrabbable g)
-        {
-            if (g == null) { if (_hoverRing != null) _hoverRing.SetActive(false); return; }
-            if (_hoverRing == null)
-            {
-                _hoverRing = UIPanel.Quad("~GrabHover" + hand, null, Vector3.zero, Vector2.one * 0.08f, SameShoreAssets.I.uiLine, new Color(1f, 0.95f, 0.75f, 0.55f), 2);
-                _hoverRing.GetComponent<MeshRenderer>().sharedMaterial.SetTexture("_MainTex", SameShoreAssets.I.ringTexture);
-            }
-            bool wasOff = !_hoverRing.activeSelf;
-            _hoverRing.SetActive(true);
-            Bounds b = Bounds(g);
-            _hoverRing.transform.position = b.center + Vector3.up * (b.extents.y + 0.05f);
-            if (PlayerRig.Head != null) _hoverRing.transform.rotation = Quaternion.LookRotation(_hoverRing.transform.position - PlayerRig.Head.position);
-            float s = Mathf.Clamp(b.size.magnitude * 0.6f, 0.05f, 0.25f) * (1f + 0.08f * Mathf.Sin(Time.time * 6f));
-            _hoverRing.transform.localScale = Vector3.one * s / 0.08f;
-            if (wasOff && !Desktop) XRInput.Haptic(hand, 0.08f, 0.02f);
-        }
-
+        // ------------------------------------------------------------------ helpers
+        /// <summary>Bounds of the object's solid colliders (no allocation, unlike scanning its renderers).</summary>
         static Bounds Bounds(VRGrabbable g)
         {
-            var rs = g.GetComponentsInChildren<MeshRenderer>();
-            if (rs.Length == 0) return new Bounds(g.transform.position, Vector3.one * 0.05f);
-            Bounds b = rs[0].bounds;
-            foreach (var r in rs) b.Encapsulate(r.bounds);
+            bool any = false;
+            Bounds b = new Bounds(g.transform.position, Vector3.one * 0.05f);
+            var cols = g.Colliders;
+            if (cols != null)
+                foreach (var c in cols)
+                {
+                    if (c == null || !c.enabled || c.isTrigger) continue;
+                    if (!any) { b = c.bounds; any = true; } else b.Encapsulate(c.bounds);
+                }
             return b;
         }
 
@@ -297,7 +494,7 @@ namespace SameShore
                 aimed = hit.collider.GetComponentInParent<VRGrabbable>();
             if (aimed != null && (!aimed.grabbingEnabled || aimed.IsHeld)) aimed = null;
             Hovered = Held == null ? aimed : null;
-            ShowHover(Hovered);
+            if (Hovered != null) Highlighter.Request(Hovered.gameObject, Highlighter.Aimed);
 
             if (Held == null)
             {

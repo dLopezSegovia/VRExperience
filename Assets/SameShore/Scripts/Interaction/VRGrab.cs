@@ -10,4 +10,10 @@ namespace SameShore
     {
         void OnUse(VRHand hand);
     }
+
+    /// <summary>Objects with their own physical button, pressed with A / X while held (torch, phone shutter).</summary>
+    public interface IVRPressable
+    {
+        void OnPress(VRHand hand);
+    }
 }

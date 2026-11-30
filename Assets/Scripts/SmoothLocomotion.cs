@@ -65,7 +65,7 @@ public class SmoothLocomotion : MonoBehaviour
 
     private void Turn()
     {
-        float turn = XRInput.RightStick.x;
+        float turn = XRInput.TurnStick.x;
         if (snapTurn)
         {
             if (Mathf.Abs(turn) < 0.35f) { _snapReady = true; return; }
@@ -89,7 +89,7 @@ public class SmoothLocomotion : MonoBehaviour
 
     private void Move()
     {
-        Vector2 input = XRInput.LeftStick;
+        Vector2 input = XRInput.MoveStick;
         input = input.magnitude < deadZone ? Vector2.zero : Vector2.ClampMagnitude(input, 1f);
 
         Vector3 forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);

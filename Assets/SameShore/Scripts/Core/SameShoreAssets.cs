@@ -64,6 +64,11 @@ namespace SameShore
         public Material fireworkParticle;
         public Material sandCastle;
 
+        [Header("QA (Quest 3 tests)")]
+        public Material outline;
+        public Material smoke;
+        public Texture2D smokeTexture;
+
         System.Collections.Generic.Dictionary<string, AudioClip> _byName;
 
         /// <summary>Clip by file name (Audio/&lt;name&gt;.wav), from the 'clips' list.</summary>

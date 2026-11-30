@@ -112,6 +112,7 @@ namespace SameShore
         IEnumerator ShowMenu()
         {
             GameManager.Instance.SetState(GameState.Intro);
+            UIPanel.SetWorldDepthTest(true);
             human.SetActive(false);
             day.Set(0.15f);
             yield return null;
@@ -161,6 +162,7 @@ namespace SameShore
         IEnumerator HumanAct()
         {
             GameManager.Instance.SetState(GameState.Human);
+            UIPanel.SetWorldDepthTest(true);
             perception.Apply(Perception.Human, true);
             ambient.Apply(Perception.Human, 0.5f);
             day.Set(0f);
@@ -178,7 +180,7 @@ namespace SameShore
             yield return Subtitle("Relax and enjoy your afternoon.", 2.8f, false);
             ShowHint(DesktopTestingMode.Active
                 ? "<b>Look</b> mouse  ·  <b>Grab / throw / press</b> E or left click\n<b>Use</b> what you hold: F or right click  ·  <b>Pause</b> Esc"
-                : "<b>Grab</b> grip button  ·  <b>Use / press</b> trigger or touch\n<b>Pause</b> menu button", 10f);
+                : "<b>Grab</b> grip (also aim at far objects)  ·  <b>Use / press</b> trigger or touch\n<b>Objectives</b> click a stick  ·  <b>Pause</b> menu button or hold B / Y", 10f);
 
             // ---- scenes 1-2: drink, music, can toss (seated)
             Scene = "afternoon";
@@ -334,25 +336,33 @@ namespace SameShore
             phone.gameObject.SetActive(true);
             phone.Subject = photoTurtle.transform;
             phone.Armed = true;
-            PlacePhoneInPocket();
+            var pocket = phone.GetComponent<PhonePocket>();
+            if (pocket != null) pocket.Activate(); else PlacePhoneInPocket();
             var phoneGrab = phone.GetComponent<VRGrabbable>();
+            Action<bool, string> judged = (ok, msg) => ShowHint(msg, ok ? 3f : 5f);
+            phone.Judged += judged;
+            string side = ControlScheme.OneHand && ControlScheme.MainHand == Hand.Left ? "left" : "right";
+            string shutter = DesktopTestingMode.Active ? "F / right click" : "A / X (or the trigger)";
             objectives.Begin("TONIGHT", new List<Objective>
             {
-                new Objective { Id = "phone", Title = "Take out your phone", Sticky = true, Check = () => phoneGrab.WasEverGrabbed,
-                                Target = () => phone.transform.position, Tip = "Your phone is right in front of you - grab it." },
+                new Objective { Id = "phone", Title = "Take your phone out of your pocket", Sticky = true, Check = () => phoneGrab.WasEverGrabbed,
+                                Target = () => phone.transform.position, Tip = $"It's in your pocket, by your {side} hip.\nReach down and grab it." },
                 new Objective { Id = "shoot", Title = "Take the photo", Sticky = true, Check = () => phone.PhotoTaken, HideMarker = true,
-                                Tip = "Frame the turtle on the screen and pull the trigger." },
+                                Focus = () => photoTurtle.gameObject,
+                                Tip = $"Point the phone at the little turtle so she is on the screen,\nthen press {shutter} to take the photo." },
             });
             yield return Step(() => phone.PhotoTaken, () => phone.Shoot(), null);
+            phone.Judged -= judged;
+            if (pocket != null) pocket.Deactivate();
             yield return new WaitForSeconds(1.8f);
             log.StopNightRecording();
             objectives.Stop();
             human.SetActive(false);
             yield return fader.FadeTo(1f, 2.5f);
             photoTurtle.gameObject.SetActive(false);
-            yield return Subtitle("For you, it was just another perfect day.", 4f, true);
-            yield return new WaitForSeconds(1.4f);
-            yield return Subtitle("But what was it like for her?", 3.6f, true);
+            yield return Subtitle("For you, it was just another perfect day.", 6.5f, true);
+            yield return new WaitForSeconds(1.8f);
+            yield return Subtitle("But what was it like for her?", 6f, true);
 
             if (Mode == ExperienceMode.HumanOnly)
             {
@@ -461,9 +471,9 @@ namespace SameShore
             // beneath the sand: the fireworks were felt more than heard
             if (log.FireworksLaunched > 0) StartCoroutine(UndergroundRumbles());
             AudioOneShot.Play2D(SameShoreAssets.I.nestScratching, 0.7f);
-            yield return Subtitle("Earlier that evening, beneath the sand...", 3.8f, true);
+            yield return Subtitle("Earlier that evening, beneath the sand...", 4.2f, true);
             AudioOneShot.Play2D(SameShoreAssets.I.turtleBreath, 0.8f);
-            yield return Subtitle("The same night.\nA few minutes before the photo.", 3.4f, true);
+            yield return Subtitle("The same night.\nA few minutes before the photo.", 4.2f, true);
             yield return EnterTurtle(true);
         }
 
@@ -480,6 +490,7 @@ namespace SameShore
         IEnumerator EnterTurtle(bool emerge)
         {
             GameManager.Instance.SetState(GameState.Hatchling);   // PlayerPhaseSwitcher shrinks the rig into the nest
+            UIPanel.SetWorldDepthTest(false);   // no hands, the sand is centimetres from the eyes: panels drawn on top
             turtle.enabled = false;
             turtleFX.ClearTracks();
             perception.Body = turtle.transform;
@@ -524,6 +535,7 @@ namespace SameShore
             if (_busy || _ending) yield break;
             _busy = true;
             turtle.enabled = false;
+            fader.SetColor(Color.black);
             ShowHint(message, 4f);
             yield return fader.FadeTo(1f, fadeSeconds);
             Vector3 cp = turtleStory.CheckpointPosition();
@@ -663,7 +675,7 @@ namespace SameShore
         // ================================================================== pause menu
         void PauseInput()
         {
-            bool pressed = OVRInput.GetDown(OVRInput.Button.Start) || XRInput.KeyDown(XRInput.KeyId.P) ||
+            bool pressed = XRInput.PauseDown || XRInput.KeyDown(XRInput.KeyId.P) ||
                            (DesktopTestingMode.Active && XRInput.KeyDown(XRInput.KeyId.Escape));
             if (!pressed) return;
             var s = GameManager.Instance.Current;
@@ -677,27 +689,39 @@ namespace SameShore
             Time.timeScale = 0f;
             _pause.ClearButtons();
             bool turtlePhase = GameManager.Instance.Current == GameState.Hatchling;
-            float y = 0.2f;
-            void Btn(string label, string sub, Action a, XRInput.KeyId key)
+            var items = new List<(string label, string sub, Action a, XRInput.KeyId key)>
             {
-                _pause.AddButton(label, sub, new Vector2(0, y), new Vector2(0.7f, 0.12f), a, key);
-                y -= 0.145f;
-            }
-            Btn("Resume", null, ClosePause, XRInput.KeyId.Digit1);
-            Btn(objectives.HUD.Visible ? "Hide objectives" : "Show objectives", null, () => { objectives.HUD.Visible = !objectives.HUD.Visible; ClosePause(); }, XRInput.KeyId.Digit2);
+                ("Resume", null, ClosePause, XRInput.KeyId.Digit1),
+                (objectives.HUD.Visible ? "Hide objectives" : "Show objectives", null, () => { objectives.HUD.Visible = !objectives.HUD.Visible; ClosePause(); }, XRInput.KeyId.Digit2),
+            };
             if (turtlePhase)
             {
-                Btn("Back to the last checkpoint", "If you are lost or stuck", () => { ClosePause(); StartCoroutine(RespawnAtCheckpoint("Back on the path.")); }, XRInput.KeyId.Digit3);
-                Btn("Restart the hatchling's journey", "From the nest, same beach", () => Reload(ExperienceMode.TurtleOnly), XRInput.KeyId.R);
+                items.Add(("Back to the last checkpoint", "If you are lost or stuck", () => { ClosePause(); StartCoroutine(RespawnAtCheckpoint("Back on the path.")); }, XRInput.KeyId.Digit3));
+                items.Add(("Restart the hatchling's journey", "From the nest, same beach", () => Reload(ExperienceMode.TurtleOnly), XRInput.KeyId.R));
             }
             else
             {
-                if (_skipAction != null) Btn("Skip this activity", "Complete it automatically", () => { _skip = true; ClosePause(); }, XRInput.KeyId.Digit3);
-                Btn("Restart the day", "The beach is reset", () => Reload(Mode == ExperienceMode.HumanOnly ? ExperienceMode.HumanOnly : ExperienceMode.Full), XRInput.KeyId.R);
+                if (_skipAction != null) items.Add(("Skip this activity", "Complete it automatically", () => { _skip = true; ClosePause(); }, XRInput.KeyId.Digit3));
+                items.Add(("Restart the day", "The beach is reset", () => Reload(Mode == ExperienceMode.HumanOnly ? ExperienceMode.HumanOnly : ExperienceMode.Full), XRInput.KeyId.R));
             }
-            Btn("Main menu", null, () => Reload(null), XRInput.KeyId.M);
+            items.Add(("Main menu", null, () => Reload(null), XRInput.KeyId.M));
+            const float bh = 0.105f, gap = 0.022f;
+            float h = 0.2f + items.Count * (bh + gap) + 0.11f;
+            _pause.SetSize(new Vector2(0.86f, h));
+            _pauseTitle.transform.localPosition = new Vector3(0, h * 0.5f - 0.09f, -0.001f);
+            _pauseRule.transform.localPosition = new Vector3(0, h * 0.5f - 0.155f, -0.0005f);
+            float y = h * 0.5f - 0.2f - bh * 0.5f;
+            foreach (var it in items)
+            {
+                _pause.AddButton(it.label, it.sub, new Vector2(0, y), new Vector2(0.72f, bh), it.a, it.key);
+                y -= bh + gap;
+            }
+            UIButton ctl = null;
+            ctl = _pause.AddButton(ControlsLabel(), null, new Vector2(0, y - 0.005f), new Vector2(0.72f, 0.075f), () => { CycleControls(); ctl.SetLabel(ControlsLabel()); });
             _pause.Show();
             _pause.Follow.Snap();
+            var card = FindFirstObjectByType<ControlsHint>();
+            if (card != null) card.Dismiss();
         }
 
         void ClosePause()
@@ -708,98 +732,173 @@ namespace SameShore
             _pause.Hide();
         }
 
+        static string ControlsLabel() => "Controls:  " + ControlScheme.Label(ControlScheme.Mode);
+        static void CycleControls() => ControlScheme.Mode = ControlScheme.Next(ControlScheme.Mode);
+
         /// <summary>Tests / tools: request the skip of the current activity.</summary>
         public void RequestSkip() => _skip = true;
 
         // ================================================================== UI
+        // Every panel is world-locked (lazy yaw follow at most), upright, at 1.6-2.1 m, sized from the angle its text
+        // subtends (UITheme.FontFor). Durations never go under a comfortable reading time.
+        const float MenuDist = 2.0f, SubDist = 1.8f, StoryDist = 2.0f, HintDist = 1.7f, EndDist = 2.1f, PauseDist = 1.6f;
+
+        TextMeshPro _pauseTitle;
+        GameObject _pauseRule, _hintAccent;
+        GameObject[] _endButtons = new GameObject[0];
+
+        /// <summary>Comfortable reading time for a line of text (s): ~3.3 words per second plus a settle time.</summary>
+        public static float ReadingTime(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            string plain = System.Text.RegularExpressions.Regex.Replace(text, "<.*?>", "");
+            int words = plain.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
+            return 1.4f + words * 0.3f;
+        }
+
         IEnumerator Subtitle(string text, float seconds, bool centered)
         {
+            seconds = Mathf.Max(seconds, ReadingTime(text));
             _subText.text = text;
+            _subText.fontSize = centered ? UITheme.FontFor(2.5f, StoryDist) : UITheme.FontFor(2.0f, SubDist);
+            _subText.fontStyle = centered ? FontStyles.Italic : FontStyles.Normal;
+            _subText.ForceMeshUpdate();
+            float h = Mathf.Max(0.2f, _subText.preferredHeight + 0.09f);
+            _subtitle.SetSize(new Vector2(1.6f, h));
+            _subtitle.SetBackground(centered ? new Color(0, 0, 0, 0f) : new Color(0.02f, 0.03f, 0.05f, 0.55f));
+            _subtitle.Follow.heightOffset = centered ? 0f : -0.14f;
+            _subtitle.Follow.distance = centered ? StoryDist : SubDist;
             _subText.alpha = 0;
-            _subtitle.Follow.heightOffset = centered ? 0f : 0.12f;
-            _subtitle.Follow.distance = centered ? 1.6f : 1.7f;
             _subtitle.Show();
             _subtitle.Follow.Snap();
-            for (float t = 0; t < 0.7f; t += Time.deltaTime) { _subText.alpha = t / 0.7f; yield return null; }
+            for (float t = 0; t < 0.8f; t += Time.deltaTime) { _subText.alpha = t / 0.8f; yield return null; }
             _subText.alpha = 1;
             for (float t = 0; t < seconds; t += Time.deltaTime)
             {
-                if (XRInput.KeyDown(XRInput.KeyId.Space) || (centered && XRInput.AnyTriggerDown)) break;
+                if (XRInput.KeyDown(XRInput.KeyId.Space) || (centered && t > 1.5f && XRInput.AnyTriggerDown)) break;
                 yield return null;
             }
-            for (float t = 0; t < 0.6f; t += Time.deltaTime) { _subText.alpha = 1 - t / 0.6f; yield return null; }
+            for (float t = 0; t < 0.8f; t += Time.deltaTime) { _subText.alpha = 1 - t / 0.8f; yield return null; }
             _subtitle.Hide();
         }
 
         void ShowEnd(string title, string body, params (string label, Action action)[] buttons)
         {
+            StartCoroutine(ShowEndRoutine(title, body, buttons));
+        }
+
+        /// <summary>The end screen fades in line by line; the buttons only appear once it has had time to be read.</summary>
+        IEnumerator ShowEndRoutine(string title, string body, (string label, Action action)[] buttons)
+        {
+            var st = GameManager.Instance.Current;
+            UIPanel.SetWorldDepthTest(st != GameState.Hatchling && st != GameState.End);
             _endTitle.text = title;
             _endBody.text = body;
             _end.ClearButtons();
-            float w = 0.52f, gap = 0.05f;
+            float w = 0.5f, gap = 0.05f;
             float x0 = -(buttons.Length - 1) * (w + gap) * 0.5f;
             XRInput.KeyId[] keys = { XRInput.KeyId.Digit1, XRInput.KeyId.Digit2, XRInput.KeyId.Digit3 };
+            var made = new List<GameObject>();
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
-                _end.AddButton(b.label, null, new Vector2(x0 + i * (w + gap), -0.43f), new Vector2(w, 0.13f), () => b.action(), keys[i]);
+                made.Add(_end.AddButton(b.label, null, new Vector2(x0 + i * (w + gap), -0.4f), new Vector2(w, 0.13f), () => b.action(), keys[i]).gameObject);
             }
+            _endButtons = made.ToArray();
+            foreach (var g in _endButtons) g.SetActive(false);
+            _endTitle.alpha = 0f;
+            _endBody.alpha = 0f;
             _end.Show();
             _end.Follow.Snap();
             if (_hint != null) _hint.Hide();
+            for (float t = 0; t < 1.6f; t += Time.deltaTime) { _endTitle.alpha = t / 1.6f; yield return null; }
+            _endTitle.alpha = 1f;
+            for (float t = 0; t < 2.2f; t += Time.deltaTime) { _endBody.alpha = t / 2.2f; yield return null; }
+            _endBody.alpha = 1f;
+            // time to read it calmly before anything asks for a choice
+            yield return new WaitForSeconds(Mathf.Clamp(ReadingTime(body) * 0.6f, 3f, 7f));
+            foreach (var g in _endButtons) if (g != null) g.SetActive(true);
         }
+
+        /// <summary>True once the end screen's buttons are available (tests).</summary>
+        public bool EndButtonsShown => _end != null && _end.gameObject.activeSelf && _endButtons.Length > 0 && _endButtons[0] != null && _endButtons[0].activeSelf;
 
         public void ShowHint(string text) => ShowHint(text, 6f);
 
         public void ShowHint(string text, float seconds)
         {
             if (string.IsNullOrEmpty(text)) { _hint.Hide(); return; }
+            seconds = Mathf.Max(seconds, ReadingTime(text));
             _hintText.text = text;
+            _hintText.ForceMeshUpdate();
+            float h = Mathf.Max(0.14f, _hintText.preferredHeight + 0.08f);
+            _hint.SetSize(new Vector2(1.2f, h));
+            bool turtle = GameManager.Instance != null && GameManager.Instance.Current == GameState.Hatchling;
+            _hintAccent.GetComponent<MeshRenderer>().sharedMaterial.color = UITheme.AccentFor(turtle);
+            _hintAccent.transform.localPosition = new Vector3(-0.6f + 0.022f, 0, -0.0006f);
+            _hintAccent.transform.localScale = new Vector3(1f, h - 0.05f, 1f);
+            bool wasOn = _hint.gameObject.activeSelf;
             _hint.Show();
-            _hint.Follow.Snap();
+            if (!wasOn) _hint.Follow.Snap();
             _hintUntil = Time.unscaledTime + seconds;
         }
 
         void BuildUI()
         {
-            Color title = new Color(0.97f, 0.96f, 0.92f);
-            Color accent = new Color(0.98f, 0.72f, 0.45f);
+            Color title = UITheme.Title;
+            Color accent = UITheme.Accent;
 
-            _menu = UIPanel.Create("StartMenu", new Vector2(1.5f, 1.02f), 1.7f);
+            // ---- start menu (2 m, ~42 x 31 deg)
+            _menu = UIPanel.Create("StartMenu", new Vector2(1.5f, 1.12f), MenuDist);
             _menu.Follow.follow = false;
-            _menu.AddText("O N E   B E A C H ,   T W O   B O D I E S", 0.32f, new Vector2(0, 0.42f), new Vector2(1.4f, 0.08f), accent);
-            _menu.AddText("SAME SHORE", 1.45f, new Vector2(0, 0.3f), new Vector2(1.4f, 0.2f), title, FontStyles.Bold);
+            var kicker = _menu.AddText("ONE BEACH,  TWO BODIES", UITheme.FontFor(1.3f, MenuDist), new Vector2(0, 0.45f), new Vector2(1.4f, 0.07f), accent, FontStyles.Bold);
+            kicker.characterSpacing = 18f;
+            _menu.AddText("SAME SHORE", UITheme.FontFor(5.2f, MenuDist), new Vector2(0, 0.325f), new Vector2(1.4f, 0.2f), title, FontStyles.Bold).characterSpacing = 6f;
+            _menu.AddRule(new Vector2(0, 0.225f), 0.24f, accent, 0.005f);
             _menu.AddText("Spend a perfect day at the beach. Then live the same night as a newborn sea turtle.",
-                          0.32f, new Vector2(0, 0.15f), new Vector2(1.38f, 0.13f), new Color(0.85f, 0.87f, 0.9f));
-            _menu.AddButton("Full Experience", "The human's day, then the hatchling's night", new Vector2(0, -0.03f), new Vector2(0.9f, 0.15f),
+                          UITheme.FontFor(1.6f, MenuDist), new Vector2(0, 0.14f), new Vector2(1.25f, 0.13f), UITheme.Body);
+            _menu.AddButton("Full Experience", "The human's day, then the hatchling's night", new Vector2(0, -0.045f), new Vector2(0.92f, 0.17f),
                             () => Choose(ExperienceMode.Full), XRInput.KeyId.Digit1);
-            _menu.AddButton("Human Experience", "A day at the beach", new Vector2(-0.235f, -0.22f), new Vector2(0.44f, 0.15f),
+            _menu.AddButton("Human Experience", "A day at the beach", new Vector2(-0.235f, -0.235f), new Vector2(0.45f, 0.15f),
                             () => Choose(ExperienceMode.HumanOnly), XRInput.KeyId.Digit2);
-            _menu.AddButton("Turtle Experience", "Start in the nest", new Vector2(0.235f, -0.22f), new Vector2(0.44f, 0.15f),
+            _menu.AddButton("Turtle Experience", "Start in the nest", new Vector2(0.235f, -0.235f), new Vector2(0.45f, 0.15f),
                             () => Choose(ExperienceMode.TurtleOnly), XRInput.KeyId.Digit3);
+            UIButton ctl = null;
+            ctl = _menu.AddButton(ControlsLabel(), null, new Vector2(0, -0.385f), new Vector2(0.92f, 0.085f), () => { CycleControls(); ctl.SetLabel(ControlsLabel()); });
             _menu.AddText(DesktopTestingMode.Active ? "Desktop testing: click a button with the mouse (or press 1 / 2 / 3)"
-                                                    : "Point with a controller and pull the trigger", 0.26f,
-                          new Vector2(0, -0.42f), new Vector2(1.3f, 0.06f), new Color(0.62f, 0.68f, 0.74f));
+                                                    : "Point with a controller and pull the trigger (or press A / X)", UITheme.FontFor(1.15f, MenuDist),
+                          new Vector2(0, -0.495f), new Vector2(1.3f, 0.05f), UITheme.Muted);
 
-            _subtitle = UIPanel.Create("Subtitle", new Vector2(1.4f, 0.26f), 1.5f, new Color(0, 0, 0, 0.35f));
+            // ---- subtitles and story cards
+            _subtitle = UIPanel.Create("Subtitle", new Vector2(1.6f, 0.24f), SubDist, new Color(0.02f, 0.03f, 0.05f, 0.55f), false);
             _subtitle.Follow.follow = true;
-            _subText = _subtitle.AddText("", 0.5f, Vector2.zero, new Vector2(1.34f, 0.24f), title);
+            _subtitle.Follow.followAngle = 22f;
+            _subText = _subtitle.AddText("", UITheme.FontFor(2.0f, SubDist), Vector2.zero, new Vector2(1.5f, 0.4f), title);
 
-            _end = UIPanel.Create("EndScreen", new Vector2(1.75f, 1.2f), 1.55f);
+            // ---- end screen
+            _end = UIPanel.Create("EndScreen", new Vector2(1.75f, 1.2f), EndDist);
             _end.Follow.follow = false;
-            _endTitle = _end.AddText("", 1.1f, new Vector2(0, 0.42f), new Vector2(1.6f, 0.2f), title, FontStyles.Bold);
-            _endBody = _end.AddText("", 0.42f, new Vector2(0, 0.06f), new Vector2(1.62f, 0.5f), new Color(0.9f, 0.92f, 0.95f));
+            _endTitle = _end.AddText("", UITheme.FontFor(4.6f, EndDist), new Vector2(0, 0.43f), new Vector2(1.6f, 0.2f), title, FontStyles.Bold);
+            _endTitle.characterSpacing = 8f;
+            _end.AddRule(new Vector2(0, 0.315f), 0.24f, accent, 0.005f);
+            _endBody = _end.AddText("", UITheme.FontFor(1.9f, EndDist), new Vector2(0, 0.04f), new Vector2(1.55f, 0.5f), UITheme.Body);
             // attribution required by the CC BY-NC(-SA) 3D models (see CREDITS.md)
             _end.AddText("Models: \"Model 50A - Hawksbill Sea Turtle\" by DigitalLife3D (CC BY-NC 4.0) · \"Seagull\" by kenchoo (CC BY-NC-SA 4.0) · human by RigModels.com · Poly Haven (CC0)",
-                         0.2f, new Vector2(0, -0.56f), new Vector2(1.66f, 0.06f), new Color(0.6f, 0.65f, 0.7f));
+                         UITheme.FontFor(1.0f, EndDist), new Vector2(0, -0.54f), new Vector2(1.66f, 0.06f), UITheme.Muted);
 
-            _pause = UIPanel.Create("PauseMenu", new Vector2(0.86f, 1.1f), 1.3f);
+            // ---- pause
+            _pause = UIPanel.Create("PauseMenu", new Vector2(0.86f, 1.1f), PauseDist);
             _pause.Follow.follow = false;
-            _pause.AddText("PAUSED", 0.7f, new Vector2(0, 0.45f), new Vector2(0.8f, 0.1f), title, FontStyles.Bold);
+            _pauseTitle = _pause.AddText("PAUSED", UITheme.FontFor(2.6f, PauseDist), new Vector2(0, 0.45f), new Vector2(0.8f, 0.1f), title, FontStyles.Bold);
+            _pauseTitle.characterSpacing = 10f;
+            _pauseRule = _pause.AddRule(new Vector2(0, 0.39f), 0.18f, accent, 0.004f);
 
-            _hint = UIPanel.Create("Hint", new Vector2(1.1f, 0.3f), 1.25f);
-            _hint.Follow.heightOffset = -0.3f;
-            _hintText = _hint.AddText("", 0.34f, Vector2.zero, new Vector2(1.04f, 0.28f), new Color(0.95f, 0.96f, 1f));
+            // ---- hints: under the line of sight (-12 deg), never in the middle of the view or in the hands' way
+            _hint = UIPanel.Create("Hint", new Vector2(1.2f, 0.3f), HintDist, UITheme.PanelSoft);
+            _hint.Follow.heightOffset = -0.36f;
+            _hint.Follow.followAngle = 26f;
+            _hintText = _hint.AddText("", UITheme.FontFor(1.75f, HintDist), new Vector2(0.02f, 0), new Vector2(1.08f, 0.5f), UITheme.Body);
+            _hintAccent = UIPanel.Shape("Accent", _hint.transform, Vector3.zero, UIMesh.RoundedRect(new Vector2(0.008f, 1f), 0.004f, 2), accent, 3);
         }
     }
 }

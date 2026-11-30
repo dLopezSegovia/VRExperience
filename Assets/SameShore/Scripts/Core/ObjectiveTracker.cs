@@ -23,6 +23,8 @@ namespace SameShore
         public bool Sticky;
         /// <summary>Optional: no marker/arrow (e.g. the hatchling has to find the sea by itself).</summary>
         public bool HideMarker;
+        /// <summary>Optional: the object to outline as "relevant" (otherwise the interactable closest to Target).</summary>
+        public Func<GameObject> Focus;
 
         public ObjectiveState State { get; internal set; }
         public float StateChangedAt { get; internal set; }
@@ -122,6 +124,7 @@ namespace SameShore
             _marker.SetTarget(target);
             _hud.SetCurrent(Current, target);
             _hud.Refresh(_list);
+            HighlightFocus(target);
 
             if (Current != null && !Current.TipShown && !string.IsNullOrEmpty(Current.Tip) && target.HasValue && PlayerRig.Head != null)
             {
@@ -134,6 +137,41 @@ namespace SameShore
                 }
             }
         }
+
+        /// <summary>
+        /// QA: the object the current objective is about glows softly (Highlighter "relevant"); what a hand is about to
+        /// grab glows brighter (VRHand). Explicit Focus first, otherwise the interactable right at the objective's target.
+        /// </summary>
+        void HighlightFocus(Vector3? target)
+        {
+            if (Current == null) return;
+            GameObject focus = null;
+            if (Current.Focus != null)
+            {
+                try { focus = Current.Focus(); } catch { focus = null; }
+            }
+            if (focus == null && target.HasValue)
+            {
+                float best = 0.45f * PlayerRig.Scale;
+                foreach (var g in VRGrabbable.All)
+                {
+                    if (g == null || !g.grabbingEnabled || g.IsHeld || !g.isActiveAndEnabled) continue;
+                    float d = (g.transform.position - target.Value).magnitude;
+                    if (d < best) { best = d; focus = g.gameObject; }
+                }
+                foreach (var b in PokeButton.All)
+                {
+                    if (b == null || !b.interactable || !b.isActiveAndEnabled) continue;
+                    float d = (b.transform.position - target.Value).magnitude;
+                    if (d < best) { best = d; focus = b.gameObject; }
+                }
+            }
+            if (focus != null) Highlighter.Request(focus, Highlighter.Relevant);
+            FocusObject = focus;
+        }
+
+        /// <summary>The object highlighted for the current objective (tests).</summary>
+        public GameObject FocusObject { get; private set; }
 
         static bool SafeCheck(Objective o)
         {

@@ -133,6 +133,35 @@ namespace SameShore.EditorTools
             return t;
         }
 
+        /// <summary>
+        /// Smoke puff for the fireworks (QA): a soft, billowy blob (several fBm octaves masked by a radial falloff with a
+        /// lumpy edge), shaded a little darker underneath, alpha fading smoothly to the border. Reads as smoke, not dust.
+        /// </summary>
+        public static Texture2D SmokePuff(int n = 128)
+        {
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float u = (x + 0.5f) / n * 2 - 1, v = (y + 0.5f) / n * 2 - 1;
+                float r = Mathf.Sqrt(u * u + v * v);
+                float ang = Mathf.Atan2(v, u);
+                float fbm = 0f, amp = 0.5f, f = 2.2f;
+                for (int o = 0; o < 5; o++)
+                {
+                    fbm += amp * Mathf.PerlinNoise(u * f + 13.1f + o * 7.3f, v * f + 5.7f + o * 3.1f);
+                    amp *= 0.5f; f *= 2.05f;
+                }
+                float edge = 0.72f + 0.16f * Mathf.Sin(ang * 3f + 1.2f) + 0.12f * (fbm - 0.5f) * 2f;
+                float mask = Mathf.Clamp01(1f - Mathf.SmoothStep(edge * 0.35f, edge, r));
+                float a = mask * Mathf.Clamp01(0.35f + fbm * 0.9f);
+                float shade = Mathf.Lerp(0.72f, 1f, Mathf.Clamp01(0.5f + v * 0.5f)) * Mathf.Lerp(0.85f, 1.05f, fbm);
+                t.SetPixel(x, y, new Color(shade, shade, shade * 1.02f, Mathf.Clamp01(a)));
+            }
+            t.Apply();
+            return t;
+        }
+
         /// <summary>Flat grid, denser near z=0 and growing towards +z (sea side) and the sides.</summary>
         public static Mesh OceanGrid(float halfWidth, float nearZ, float farZ, int cols, int rows)
         {

@@ -10,8 +10,9 @@ namespace SameShore
     public class ObjectiveMarker : MonoBehaviour
     {
         public float height = 0.75f;
-        public float size = 0.16f;
-        public float hideDistance = 1.3f;
+        public float size = 0.13f;
+        [Tooltip("QA: within this distance the object's own outline takes over (no floating icon over it).")]
+        public float hideDistance = 2.6f;
 
         Transform _quad;
         Material _mat;

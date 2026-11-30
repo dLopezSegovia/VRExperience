@@ -94,7 +94,8 @@ namespace SameShore
                 float hd = new Vector2(b.x - eye.x, b.z - eye.z).magnitude;
                 if (hd >= hazardRadius) continue;
                 float height = b.y - MeshKit.GroundY(b);
-                float low = Mathf.Clamp01(Mathf.InverseLerp(1.7f, 0.9f, height));
+                // (posts lowered for the human in the QA pass: bulbs now hang 0.6-1.25 m over the sand)
+                float low = Mathf.Clamp01(Mathf.InverseLerp(1.45f, 0.75f, height));
                 float k = 1f - hd / hazardRadius;
                 e += k * k * low;
             }

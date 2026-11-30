@@ -46,7 +46,7 @@ namespace SameShore
             if (head != null)
             {
                 Vector3 headDir = Quaternion.AngleAxis(Bend * 25f, right) * spineDir;
-                head.SetPositionAndRotation(neck + headDir * 0.02f, Quaternion.LookRotation(Vector3.ProjectOnPlane(fwd, headDir).normalized, headDir));
+                head.SetPositionAndRotation(neck, Quaternion.LookRotation(Vector3.ProjectOnPlane(fwd, headDir).normalized, headDir));
                 HeadPosition = neck + headDir * 0.13f;
             }
             Vector3 chest = hips + spineDir * (torsoLength * 0.86f);

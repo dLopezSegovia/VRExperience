@@ -1,27 +1,30 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace SameShore
 {
     /// <summary>
-    /// World-space Canvas listing the objectives in the upper-left of the view. It follows the head
-    /// lazily (yaw only, smoothed) so it stays readable without being head-locked, scales with the
-    /// player (human / hatchling) and never covers the centre of vision.
-    /// Toggle: left thumbstick click (Quest) or H (desktop).
+    /// The objectives list (QA redesign): a world-space panel to the left of the view, at 1.6 m, slightly under eye
+    /// height. It follows the head lazily in YAW only (never pitch or roll: the text is always upright), keeps its
+    /// height from the eye height, scales with the player and is depth-tested in the human phase so it never draws
+    /// over the hands. After a few quiet seconds it collapses to the current objective only, and expands again when
+    /// the player looks at it or something changes. Texts are only rebuilt when they change (no per-frame garbage).
+    /// Toggle: click either thumbstick (Quest) or H (desktop).
     /// </summary>
     public class ObjectiveHUD : MonoBehaviour
     {
-        // layout is written in "pixels"; U converts them to canvas units of 1 dm. TextMeshProUGUI encodes the
-        // world scale for its SDF, and at hatchling size (x0.05) a 1 mm canvas unit made the text vanish.
-        const float U = 0.01f;
-        const float PixelsPerMetre = 10f;
-        const float Width = 430f;
-        const float RowHeight = 44f;
+        const float Distance = 1.6f;
+        const float Width = 0.66f;
+        const float RowH = 0.07f;
+        const float HeaderH = 0.085f;
+        const float FooterH = 0.045f;
+        const float Pad = 0.03f;
 
-        public Vector3 offset = new Vector3(-0.42f, 0.2f, 1.15f);   // metres, in the head's yaw frame
-        public float followSpeed = 4f;
+        public float yawOffset = -27f;
+        public float heightOffset = -0.04f;
+        [Tooltip("Seconds without changes before the list collapses to the current objective.")]
+        public float collapseAfter = 12f;
 
         public bool Visible
         {
@@ -36,135 +39,196 @@ namespace SameShore
             set { _suppressed = value; ApplyVisibility(); }
         }
 
+        /// <summary>True while only the current objective is shown.</summary>
+        public bool Collapsed { get; private set; }
+
         class Row
         {
             public Objective O;
-            public RectTransform Root;
-            public Image Box, Mark, Arrow;
-            public TextMeshProUGUI Label, Progress;
-            public float Pulse;
+            public GameObject Root, Pill, Arrow;
+            public MeshRenderer Icon;
+            public TextMeshPro Label, Progress;
+            public string LastLabel, LastProgress;
+            public ObjectiveState LastState = (ObjectiveState)(-1);
+            public bool LastCurrent;
         }
 
-        Canvas _canvas;
-        RectTransform _panel;
-        TextMeshProUGUI _title, _footer;
+        UIPanel _panel;
+        TextMeshPro _title, _footer;
+        GameObject _rule;
         readonly List<Row> _rows = new List<Row>();
         bool _visible = true, _suppressed;
-        CanvasGroup _group;
-        float _alpha;
-        float _yaw;
+        float _alpha = -1f;
         Objective _current;
         Vector3? _currentTarget;
+        float _lastChange;
+        bool _hatchling;
+        readonly Dictionary<Material, Color> _base = new Dictionary<Material, Color>();
+        readonly List<(TextMeshPro t, float a)> _texts = new List<(TextMeshPro, float)>();
 
-        static Sprite _box, _check, _cross, _arrow, _rounded;
+        static Texture2D _check, _cross, _dot, _ring, _arrow;
+
+        public GameObject PanelObject => _panel != null ? _panel.gameObject : null;
 
         void Awake()
         {
-            BuildSprites();
-            _canvas = gameObject.AddComponent<Canvas>();
-            _canvas.renderMode = RenderMode.WorldSpace;
-            _canvas.sortingOrder = 50;
-            gameObject.AddComponent<CanvasScaler>().dynamicPixelsPerUnit = 4;
-            _group = gameObject.AddComponent<CanvasGroup>();
-            _group.interactable = false;
-            _group.blocksRaycasts = false;
-            var rt = (RectTransform)transform;
-            rt.sizeDelta = new Vector2(Width, 200) * U;
-            _panel = NewRect("Panel", transform);
-            var bg = _panel.gameObject.AddComponent<Image>();
-            bg.sprite = _rounded;
-            bg.type = Image.Type.Sliced;
-            bg.pixelsPerUnitMultiplier = 200f;
-            bg.color = new Color(0.02f, 0.035f, 0.06f, 0.62f);
-            _title = Text("Title", _panel, 25, FontStyles.Bold, new Color(0.85f, 0.93f, 1f));
-            _title.characterSpacing = 8;
-            _footer = Text("Footer", _panel, 15, FontStyles.Normal, new Color(0.65f, 0.72f, 0.8f, 0.8f));
-            _footer.text = DesktopTestingMode.Active ? "H: hide / show" : "Left stick click: hide / show";
-            gameObject.SetActive(false);
+            BuildTextures();
+            _panel = UIPanel.Create("ObjectivesPanel", new Vector2(Width, 0.3f), Distance, UITheme.PanelSoft);
+            _panel.transform.SetParent(transform, false);
+            _panel.Follow.followAngle = 34f;
+            _panel.Follow.yawOffset = yawOffset;
+            _panel.Follow.heightOffset = heightOffset;
+            _panel.Follow.smoothTime = 0.45f;
+            _title = _panel.AddText("", UITheme.FontFor(1.45f, Distance), Vector2.zero, new Vector2(Width - 2 * Pad, HeaderH), UITheme.Accent, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+            _title.characterSpacing = 6f;
+            _title.textWrappingMode = TextWrappingModes.NoWrap;
+            _rule = _panel.AddRule(Vector2.zero, Width - 2 * Pad, new Color(1f, 1f, 1f, 0.16f), 0.003f);
+            _footer = _panel.AddText("", UITheme.FontFor(1.05f, Distance), Vector2.zero, new Vector2(Width - 2 * Pad, FooterH), UITheme.Muted, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
+            gameObject.SetActive(true);
+            _panel.Hide();
         }
 
         public void Build(string title, IReadOnlyList<Objective> list)
         {
-            foreach (var r in _rows) Destroy(r.Root.gameObject);
+            foreach (var r in _rows) if (r.Root != null) Destroy(r.Root);
             _rows.Clear();
+            _hatchling = GameManager.Instance != null && GameManager.Instance.Current == GameState.Hatchling;
+            Color accent = UITheme.AccentFor(_hatchling);
             _title.text = title;
-            float h = 58 + list.Count * RowHeight + 26;
-            ((RectTransform)transform).sizeDelta = new Vector2(Width, h) * U;
-            Place(_panel, 0, 0, Width, h);
-            Place(_title.rectTransform, 18, 14, Width - 36, 30);
-            Place(_footer.rectTransform, 18, h - 24, Width - 36, 18);
-            for (int i = 0; i < list.Count; i++)
-            {
-                var row = new Row { O = list[i] };
-                row.Root = NewRect("Row" + i, _panel);
-                Place(row.Root, 14, 52 + i * RowHeight, Width - 28, RowHeight);
-                row.Box = Img("Box", row.Root, _box, Color.white);
-                Place(row.Box.rectTransform, 4, 9, 22, 22);
-                row.Mark = Img("Mark", row.Box.rectTransform, _check, new Color(0.55f, 0.95f, 0.7f));
-                Place(row.Mark.rectTransform, -2, -4, 28, 28);
-                row.Label = Text("Label", row.Root, 21, FontStyles.Normal, Color.white);
-                Place(row.Label.rectTransform, 36, 6, Width - 130, 30);
-                row.Progress = Text("Progress", row.Root, 17, FontStyles.Normal, new Color(0.75f, 0.82f, 0.9f));
-                row.Progress.alignment = TextAlignmentOptions.MidlineRight;
-                Place(row.Progress.rectTransform, Width - 130, 6, 70, 30);
-                row.Arrow = Img("Arrow", row.Root, _arrow, new Color(1f, 0.85f, 0.45f));
-                Place(row.Arrow.rectTransform, Width - 56, 10, 20, 20);
-                _rows.Add(row);
-            }
+            _title.color = accent;
+            for (int i = 0; i < list.Count; i++) _rows.Add(MakeRow(list[i], accent));
+            _lastChange = Time.time;
+            Collapsed = false;
+            CollectMaterials();
             Refresh(list);
-            Snap();
+            Layout();
+            _panel.Follow.Snap();
+        }
+
+        Row MakeRow(Objective o, Color accent)
+        {
+            var row = new Row { O = o };
+            row.Root = new GameObject("Row_" + o.Id);
+            row.Root.transform.SetParent(_panel.transform, false);
+            row.Pill = UIPanel.Shape("Current", row.Root.transform, new Vector3(0, 0, 0.0008f), UIMesh.RoundedRect(new Vector2(Width - 2 * Pad + 0.016f, RowH - 0.008f), 0.02f),
+                                     new Color(accent.r, accent.g, accent.b, 0.16f), 2);
+            row.Icon = UIPanel.Shape("Icon", row.Root.transform, new Vector3(-Width * 0.5f + Pad + 0.018f, 0, -0.0005f), UIMesh.RoundedRect(Vector2.one * 0.032f, 0f, 1), Color.white, 4, _ring).GetComponent<MeshRenderer>();
+            float labelX = -Width * 0.5f + Pad + 0.05f;
+            row.Label = _panel.AddText("", UITheme.FontFor(1.7f, Distance), Vector2.zero, new Vector2(Width - 2 * Pad - 0.05f - 0.13f, RowH), UITheme.Body, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
+            row.Label.textWrappingMode = TextWrappingModes.NoWrap;
+            row.Label.overflowMode = TextOverflowModes.Ellipsis;
+            row.Label.transform.SetParent(row.Root.transform, false);
+            row.Label.rectTransform.pivot = new Vector2(0f, 0.5f);
+            row.Label.transform.localPosition = new Vector3(labelX, 0, -0.001f);
+            row.Progress = _panel.AddText("", UITheme.FontFor(1.4f, Distance), Vector2.zero, new Vector2(0.15f, RowH), UITheme.Muted, FontStyles.Normal, TextAlignmentOptions.MidlineRight);
+            row.Progress.textWrappingMode = TextWrappingModes.NoWrap;
+            row.Progress.transform.SetParent(row.Root.transform, false);
+            row.Progress.rectTransform.pivot = new Vector2(1f, 0.5f);
+            row.Progress.transform.localPosition = new Vector3(Width * 0.5f - Pad - 0.04f, 0, -0.001f);
+            row.Arrow = UIPanel.Shape("Arrow", row.Root.transform, new Vector3(Width * 0.5f - Pad - 0.015f, 0, -0.0005f), UIMesh.RoundedRect(Vector2.one * 0.028f, 0f, 1), accent, 4, _arrow);
+            return row;
+        }
+
+        void Layout()
+        {
+            int shown = 0;
+            foreach (var r in _rows) if (!Collapsed || r.O == _current) shown++;
+            float h = Pad + HeaderH + 0.012f + shown * RowH + FooterH + Pad * 0.5f;
+            _panel.SetSize(new Vector2(Width, h));
+            float top = h * 0.5f;
+            _title.transform.localPosition = new Vector3(0, top - Pad - HeaderH * 0.5f, -0.001f);
+            _rule.transform.localPosition = new Vector3(0, top - Pad - HeaderH - 0.004f, -0.0005f);
+            float y = top - Pad - HeaderH - 0.012f - RowH * 0.5f;
+            foreach (var r in _rows)
+            {
+                bool show = !Collapsed || r.O == _current;
+                r.Root.SetActive(show);
+                if (!show) continue;
+                r.Root.transform.localPosition = new Vector3(0, y, 0);
+                y -= RowH;
+            }
+            _footer.transform.localPosition = new Vector3(0, -h * 0.5f + Pad * 0.5f + FooterH * 0.5f, -0.001f);
+            _footer.text = DesktopTestingMode.Active ? "H  hide / show" : "Click a thumbstick  ·  hide / show";
         }
 
         public void SetCurrent(Objective current, Vector3? target)
         {
-            _current = current;
+            if (current != _current) { _current = current; _lastChange = Time.time; if (Collapsed) { Collapsed = false; Layout(); } }
             _currentTarget = target;
         }
 
         public void Refresh(IReadOnlyList<Objective> list)
         {
+            bool relayout = false;
             foreach (var r in _rows)
             {
                 var o = r.O;
                 bool isCurrent = o == _current;
-                string progress = o.Progress != null && o.State != ObjectiveState.Done ? o.Progress() : "";
-                r.Progress.text = progress;
-                switch (o.State)
+                if (o.State != r.LastState || isCurrent != r.LastCurrent)
                 {
-                    case ObjectiveState.Done:
-                        r.Label.text = $"<color=#9fb3a8>{o.Title}</color>";
-                        r.Mark.sprite = _check;
-                        r.Mark.color = new Color(0.55f, 0.95f, 0.7f);
-                        r.Mark.enabled = true;
-                        r.Box.color = new Color(0.55f, 0.95f, 0.7f, 0.9f);
-                        break;
-                    case ObjectiveState.Left:
-                        r.Label.text = $"<color=#d9a46a>{o.Title}</color>  <size=75%><color=#b88a5c>left behind</color></size>";
-                        r.Mark.sprite = _cross;
-                        r.Mark.color = new Color(0.9f, 0.6f, 0.35f);
-                        r.Mark.enabled = true;
-                        r.Box.color = new Color(0.9f, 0.6f, 0.35f, 0.9f);
-                        break;
-                    default:
-                        r.Label.text = isCurrent ? $"<b>{o.Title}</b>" : $"<color=#c9d3dc>{o.Title}</color>";
-                        r.Mark.enabled = false;
-                        r.Box.color = isCurrent ? Color.white : new Color(1, 1, 1, 0.6f);
-                        break;
+                    if (r.LastState != (ObjectiveState)(-1)) { _lastChange = Time.time; if (Collapsed) { Collapsed = false; relayout = true; } }
+                    r.LastState = o.State;
+                    r.LastCurrent = isCurrent;
+                    Color accent = UITheme.AccentFor(_hatchling);
+                    r.Pill.SetActive(isCurrent && o.State == ObjectiveState.Pending);
+                    var iconMat = r.Icon.sharedMaterial;
+                    switch (o.State)
+                    {
+                        case ObjectiveState.Done:
+                            iconMat.SetTexture("_MainTex", _check);
+                            SetBase(iconMat, UITheme.Good);
+                            r.LastLabel = null;
+                            SetLabel(r, $"<color={UITheme.Hex(UITheme.Muted)}>{o.Title}</color>");
+                            break;
+                        case ObjectiveState.Left:
+                            iconMat.SetTexture("_MainTex", _cross);
+                            SetBase(iconMat, UITheme.Warn);
+                            SetLabel(r, $"<color={UITheme.Hex(UITheme.Warn)}>{o.Title}</color>  <size=75%><color=#b88a5c>left behind</color></size>");
+                            break;
+                        default:
+                            iconMat.SetTexture("_MainTex", isCurrent ? _dot : _ring);
+                            SetBase(iconMat, isCurrent ? accent : new Color(1, 1, 1, 0.55f));
+                            SetLabel(r, isCurrent ? $"<b>{o.Title}</b>" : $"<color={UITheme.Hex(UITheme.Muted)}>{o.Title}</color>");
+                            break;
+                    }
                 }
-                r.Arrow.enabled = isCurrent && _currentTarget.HasValue;
-                if (r.Arrow.enabled && PlayerRig.Head != null)
+                string progress = o.Progress != null && o.State != ObjectiveState.Done ? SafeProgress(o) : "";
+                if (progress != r.LastProgress) { r.LastProgress = progress; r.Progress.text = progress; }
+                bool arrow = isCurrent && _currentTarget.HasValue && o.State == ObjectiveState.Pending;
+                if (r.Arrow.activeSelf != arrow) r.Arrow.SetActive(arrow);
+                if (arrow && PlayerRig.Head != null)
                 {
                     Vector3 d = _currentTarget.Value - PlayerRig.Head.position;
                     d.y = 0;
                     float a = Vector3.SignedAngle(PlayerRig.FlatForward, d, Vector3.up);
-                    r.Arrow.rectTransform.localRotation = Quaternion.Euler(0, 0, -a);
+                    r.Arrow.transform.localRotation = Quaternion.Euler(0, 0, -a);
                 }
-                // confirmation pulse
+                // confirmation pulse on the icon
                 float k = Mathf.Clamp01((Time.time - o.StateChangedAt) / 0.6f);
-                float s = o.State == ObjectiveState.Pending ? 1f : 1f + 0.35f * Mathf.Sin(k * Mathf.PI) * (1 - k);
-                r.Box.rectTransform.localScale = Vector3.one * s;
-                r.Label.rectTransform.localScale = Vector3.one * (1f + 0.04f * Mathf.Sin(k * Mathf.PI) * (1 - k));
+                float s = o.State == ObjectiveState.Pending ? 1f : 1f + 0.45f * Mathf.Sin(k * Mathf.PI) * (1 - k);
+                r.Icon.transform.localScale = Vector3.one * s;
             }
+            if (relayout) Layout();
+        }
+
+        static string SafeProgress(Objective o)
+        {
+            try { return o.Progress() ?? ""; } catch { return ""; }
+        }
+
+        void SetLabel(Row r, string s)
+        {
+            if (s == r.LastLabel) return;
+            r.LastLabel = s;
+            r.Label.text = s;
+        }
+
+        void SetBase(Material m, Color c)
+        {
+            _base[m] = c;
+            Color a = c;
+            a.a *= Mathf.Max(0f, _alpha);
+            m.color = a;
         }
 
         public void Animate(Objective o)
@@ -174,115 +238,94 @@ namespace SameShore
 
         void Update()
         {
-            if (XRInput.KeyDown(XRInput.KeyId.H) || OVRInput.GetDown(OVRInput.Button.PrimaryThumbstick))
-                Visible = !Visible;
+            if (XRInput.ObjectivesToggleDown) Visible = !Visible;
         }
 
         void LateUpdate()
         {
+            if (_rows.Count == 0) return;
+            // collapse after a quiet while, expand when looked at
             Transform head = PlayerRig.Head;
-            if (head == null) return;
-            float targetYaw = head.eulerAngles.y;
-            _yaw = Mathf.LerpAngle(_yaw, targetYaw, 1f - Mathf.Exp(-followSpeed * Time.unscaledDeltaTime));
-            float s = PlayerRig.Scale;
-            Quaternion yawRot = Quaternion.Euler(0, _yaw, 0);
-            Vector3 pos = head.position + yawRot * offset * s;
-            transform.position = pos;
-            Vector3 look = pos - head.position;
-            transform.rotation = Quaternion.LookRotation(look, Vector3.up);
-            transform.localScale = Vector3.one * (s / PixelsPerMetre);
-            // fade in/out
+            if (head != null && _panel.gameObject.activeSelf)
+            {
+                Vector3 to = _panel.transform.position - head.position;
+                bool looked = Vector3.Angle(head.forward, to) < 20f;
+                if (looked) _lastChange = Mathf.Max(_lastChange, Time.time - collapseAfter + 3f);
+                bool collapse = Time.time - _lastChange > collapseAfter && _current != null;
+                if (collapse != Collapsed) { Collapsed = collapse; Layout(); }
+            }
             float target = _visible && !_suppressed ? 1f : 0f;
-            _alpha = Mathf.MoveTowards(_alpha, target, Time.unscaledDeltaTime * 3f);
-            _group.alpha = _alpha;
+            float a = Mathf.MoveTowards(Mathf.Max(0f, _alpha), target, Time.unscaledDeltaTime * 3f);
+            if (!Mathf.Approximately(a, _alpha)) ApplyAlpha(a);
+            bool on = a > 0.001f;
+            if (_panel.gameObject.activeSelf != on)
+            {
+                if (on) { _panel.Show(); _panel.Follow.Snap(); }
+                else _panel.Hide();
+            }
         }
 
-        void Snap()
+        void CollectMaterials()
         {
-            if (PlayerRig.Head != null) _yaw = PlayerRig.Head.eulerAngles.y;
+            _texts.Clear();
+            var keep = new Dictionary<Material, Color>();
+            foreach (var r in _panel.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (r.GetComponent<TextMeshPro>() != null) continue;
+                var m = r.sharedMaterial;
+                if (m == null) continue;
+                // first time seen: its creation colour is the base (alpha not applied yet)
+                keep[m] = _base.TryGetValue(m, out var c) ? c : m.color;
+            }
+            _base.Clear();
+            foreach (var kv in keep) _base[kv.Key] = kv.Value;
+            foreach (var t in _panel.GetComponentsInChildren<TextMeshPro>(true)) _texts.Add((t, 1f));
+            float a = _alpha;
+            _alpha = -1f;
+            ApplyAlpha(Mathf.Max(0f, a));
+        }
+
+        void ApplyAlpha(float a)
+        {
+            _alpha = a;
+            foreach (var kv in _base) if (kv.Key != null) { var x = kv.Value; x.a *= a; kv.Key.color = x; }
+            foreach (var (t, ta) in _texts) if (t != null) t.alpha = ta * a;
         }
 
         void ApplyVisibility()
         {
-            if (_rows.Count > 0 && !gameObject.activeSelf) { gameObject.SetActive(true); Snap(); }
+            if (_rows.Count > 0 && _visible && !_suppressed && !_panel.gameObject.activeSelf) { _panel.Show(); _panel.Follow.Snap(); }
         }
 
-        // ------------------------------------------------------------------ building helpers
-        static RectTransform NewRect(string name, Transform parent)
+        // ------------------------------------------------------------------ icons
+        static void BuildTextures()
         {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
-            rt.pivot = new Vector2(0, 1);
-            return rt;
-        }
-
-        static void Place(RectTransform rt, float x, float y, float w, float h)
-        {
-            rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
-            rt.pivot = new Vector2(0, 1);
-            rt.anchoredPosition = new Vector2(x, -y) * U;
-            rt.sizeDelta = new Vector2(w, h) * U;
-            if (rt.parent is RectTransform p && p.GetComponent<Canvas>() != null)
-            {
-                rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
-            }
-        }
-
-        static TextMeshProUGUI Text(string name, Transform parent, float size, FontStyles style, Color color)
-        {
-            var rt = NewRect(name, parent);
-            var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
-            if (SameShoreAssets.I.font != null) t.font = SameShoreAssets.I.font;
-            t.fontSize = size * U;
-            t.fontStyle = style;
-            t.color = color;
-            t.alignment = TextAlignmentOptions.MidlineLeft;
-            t.textWrappingMode = TextWrappingModes.NoWrap;
-            t.overflowMode = TextOverflowModes.Ellipsis;
-            t.raycastTarget = false;
-            return t;
-        }
-
-        static Image Img(string name, Transform parent, Sprite sprite, Color color)
-        {
-            var rt = NewRect(name, parent);
-            var i = rt.gameObject.AddComponent<Image>();
-            i.sprite = sprite;
-            i.color = color;
-            i.raycastTarget = false;
-            return i;
-        }
-
-        static void BuildSprites()
-        {
-            if (_box != null) return;
-            _box = Draw(64, (x, y) =>
-            {
-                float d = Mathf.Max(Mathf.Abs(x - 31.5f), Mathf.Abs(y - 31.5f));
-                return Mathf.Clamp01(1 - Mathf.Abs(d - 27f) / 2.5f);
-            });
+            if (_check != null) return;
             _check = Draw(64, (x, y) =>
             {
                 float d1 = DistSeg(x, y, 12, 33, 26, 18), d2 = DistSeg(x, y, 26, 18, 53, 48);
-                return Mathf.Clamp01(1 - (Mathf.Min(d1, d2) - 3.5f) / 1.5f);
+                return Mathf.Clamp01(1 - (Mathf.Min(d1, d2) - 4f) / 1.5f);
             });
             _cross = Draw(64, (x, y) =>
             {
                 float d = DistSeg(x, y, 16, 32, 48, 32);
-                return Mathf.Clamp01(1 - (d - 3.5f) / 1.5f);
+                return Mathf.Clamp01(1 - (d - 4f) / 1.5f);
+            });
+            _ring = Draw(64, (x, y) =>
+            {
+                float r = new Vector2(x - 31.5f, y - 31.5f).magnitude;
+                return Mathf.Clamp01(1 - Mathf.Abs(r - 22f) / 3.2f);
+            });
+            _dot = Draw(64, (x, y) =>
+            {
+                float r = new Vector2(x - 31.5f, y - 31.5f).magnitude;
+                return Mathf.Clamp01(1 - Mathf.Abs(r - 22f) / 3.2f) + Mathf.Clamp01(1 - (r - 11f) / 1.5f);
             });
             _arrow = Draw(64, (x, y) =>
             {
-                // upward chevron
                 float d1 = DistSeg(x, y, 14, 22, 32, 46), d2 = DistSeg(x, y, 32, 46, 50, 22);
-                return Mathf.Clamp01(1 - (Mathf.Min(d1, d2) - 4f) / 1.5f);
+                return Mathf.Clamp01(1 - (Mathf.Min(d1, d2) - 4.5f) / 1.5f);
             });
-            Texture2D rr = SameShoreAssets.I.roundedRect;
-            if (rr != null)
-                _rounded = Sprite.Create(rr, new Rect(0, 0, rr.width, rr.height), new Vector2(0.5f, 0.5f), 100, 0,
-                                         SpriteMeshType.FullRect, new Vector4(30, 30, 30, 30));
         }
 
         static float DistSeg(float px, float py, float ax, float ay, float bx, float by)
@@ -293,14 +336,16 @@ namespace SameShore
             return (p - (a + ab * t)).magnitude;
         }
 
-        static Sprite Draw(int size, System.Func<float, float, float> alpha)
+        static Texture2D Draw(int size, System.Func<float, float, float> alpha)
         {
             var t = new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
-                t.SetPixel(x, y, new Color(1, 1, 1, alpha(x, y)));
+                px[y * size + x] = new Color(1, 1, 1, Mathf.Clamp01(alpha(x, y)));
+            t.SetPixels32(px);
             t.Apply();
-            return Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100);
+            return t;
         }
     }
 }

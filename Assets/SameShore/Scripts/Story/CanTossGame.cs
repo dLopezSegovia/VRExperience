@@ -47,6 +47,8 @@ namespace SameShore
             can.Thrown = true;
             can.throwTime = Time.time;
             g.grabbingEnabled = false;                                  // one throw per can, like the game
+            var rec = can.GetComponent<RecoverableItem>();
+            if (rec != null) rec.Retired = true;                        // a thrown can counts: it stays wherever it lands
             Thrown++;
             UpdateLabel();
             BeachLog.I?.Record("can thrown", can.transform.position);
@@ -82,6 +84,9 @@ namespace SameShore
         void Resolve(TossCan c, bool scored)
         {
             c.Result = scored ? BeachLog.CanResult.Scored : BeachLog.CanResult.Missed;
+            // counted: it stays where it fell (the hatchling will meet it), never brought back
+            var rec = c.GetComponent<RecoverableItem>();
+            if (rec != null) rec.Retired = true;
             if (scored) { Scored++; c.gameObject.AddComponent<StayInBin>(); }
             Resolved++;
             if (scored) AudioOneShot.PlayAt(SameShoreAssets.I.Clip("can_bin"), c.transform.position, 0.8f, 0.5f, 12f);

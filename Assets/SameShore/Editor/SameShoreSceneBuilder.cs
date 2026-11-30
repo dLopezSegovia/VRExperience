@@ -375,6 +375,23 @@ namespace SameShore.EditorTools
             a.bulbOff = M["BulbOff"];
             a.cable = M["Cable"];
             a.fireworkParticle = M["Firework"];
+            // QA: interaction outline + fireworks smoke (referenced here so the shaders are always in the build)
+            a.outline = SaveMat("Outline", Shader.Find("SameShore/Outline"));
+            a.outline.enableInstancing = true;
+            a.smokeTexture = SavePng("SmokePuff", ProceduralArt.SmokePuff(), true, true);
+            var smoke = SaveMat("FireworkSmoke", Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+            smoke.SetFloat("_Surface", 1);      // transparent
+            smoke.SetFloat("_Blend", 0);        // alpha
+            smoke.SetFloat("_ZWrite", 0);
+            smoke.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            smoke.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            smoke.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            smoke.SetFloat("_ColorMode", 0);
+            smoke.SetTexture("_BaseMap", a.smokeTexture);
+            smoke.SetColor("_BaseColor", new Color(0.78f, 0.78f, 0.8f, 1f));
+            smoke.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            smoke.enableInstancing = true;
+            a.smoke = smoke;
             a.sandCastle = M["Sandcastle"];
             EditorUtility.SetDirty(a);
             foreach (string guid in AssetDatabase.FindAssets("t:AudioClip", new[] { Root + "/Audio" }))
@@ -665,13 +682,42 @@ namespace SameShore.EditorTools
             }
             foreach (var t in fl.GetComponentsInChildren<Transform>(true).ToArray())
                 if (t != null && t.name.StartsWith("ISDK")) Object.DestroyImmediate(t.gameObject);
-            foreach (var c in new System.Type[] { typeof(GripAlignment), typeof(GrabFeedback) })
-                if (fl.GetComponent(c) != null) Object.DestroyImmediate(fl.GetComponent(c));
+            foreach (var c in new System.Type[] { typeof(GripAlignment), typeof(GrabFeedback), typeof(RespawnIfOutOfBounds) })
+                if (fl.GetComponent(c) != null) Object.DestroyImmediate(fl.GetComponent(c));   // RecoverableItem replaces the respawn
             var flRb = fl.GetComponent<Rigidbody>();
             if (flRb == null) flRb = fl.AddComponent<Rigidbody>();
             flRb.isKinematic = false;
             flRb.mass = 0.3f;
             var flGrab = MakeGrab(fl, 0.3f, "flashlight", false);
+            // QA: a visible power button on the torch body (A / X switches it; it glows amber while waiting)
+            foreach (Transform old in fl.transform.Cast<Transform>().ToArray())
+                if (old.name == "PowerButton") Object.DestroyImmediate(old.gameObject);
+            {
+                var rs = fl.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled && r.transform.name != "Beam").ToArray();
+                Bounds lb = new Bounds(Vector3.zero, Vector3.zero);
+                bool any = false;
+                foreach (var r in rs)
+                {
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf == null || mf.sharedMesh == null) continue;
+                    foreach (var v in mf.sharedMesh.vertices)
+                    {
+                        Vector3 lp = fl.transform.InverseTransformPoint(r.transform.TransformPoint(v));
+                        if (!any) { lb = new Bounds(lp, Vector3.zero); any = true; } else lb.Encapsulate(lp);
+                    }
+                }
+                var btn = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                btn.name = "PowerButton";
+                Object.DestroyImmediate(btn.GetComponent<Collider>());
+                btn.transform.SetParent(fl.transform, false);
+                btn.transform.localPosition = any ? new Vector3(lb.center.x, lb.max.y + 0.002f, lb.center.z - lb.extents.z * 0.25f) : new Vector3(0, 0.02f, -0.02f);
+                btn.transform.localScale = new Vector3(0.016f, 0.008f, 0.016f);
+                var bm = LitMat("TorchButton", new Color(0.2f, 0.2f, 0.2f), 0.6f);
+                bm.EnableKeyword("_EMISSION");
+                bm.SetColor("_EmissionColor", new Color(1f, 0.7f, 0.3f));
+                btn.GetComponent<MeshRenderer>().sharedMaterial = bm;
+                btn.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
             flGrab.usePose = true;
             flGrab.posePosition = new Vector3(0f, -0.015f, 0.03f);   // in the fist, beam along the controller's pointing ray
             flGrab.poseEuler = Vector3.zero;
@@ -1383,6 +1429,12 @@ namespace SameShore.EditorTools
 
             BuildHumanBody(systems);
             var humanAvatar = systems.GetComponentInChildren<HumanAvatar>();
+            // QA: sand gauge over the pail (how much sand is missing, when it is full)
+            var gaugeGo = Child(_env, "PailGauge");
+            gaugeGo.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var gauge = gaugeGo.GetComponent<PailGauge>() ?? gaugeGo.AddComponent<PailGauge>();
+            Set(gauge, "pail", Object.FindFirstObjectByType<SandPail>());
+            Set(gauge, "shovel", story.shovel);
             var seat = systems.gameObject.AddComponent<HumanSeat>();
             Set(seat, "avatar", humanAvatar);
             Set(seat, "locomotion", loco);

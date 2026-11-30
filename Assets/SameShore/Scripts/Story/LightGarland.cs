@@ -94,14 +94,36 @@ namespace SameShore
             }
         }
 
+        /// <summary>
+        /// QA: the next hook is shown with the interaction outline (the hook and its post glow) instead of the old
+        /// ring marker. Soft while the reel waits to be picked up, bright while the player carries it.
+        /// </summary>
         void Highlight(Transform hook, bool on)
         {
             var marker = hook.Find("HookMarker");
-            if (marker != null)
+            if (marker != null && marker.gameObject.activeSelf) marker.gameObject.SetActive(false);
+            if (Complete || hook != NextHook) return;
+            float k = on ? 0.85f : (Hooked > 0 ? Highlighter.Relevant : 0f);
+            if (k <= 0f) return;
+            Highlighter.Request(hook.gameObject, k);
+            var post = PostOf(hook);
+            if (post != null) Highlighter.Request(post, k * 0.8f);
+        }
+
+        readonly System.Collections.Generic.Dictionary<Transform, GameObject> _posts = new System.Collections.Generic.Dictionary<Transform, GameObject>();
+
+        GameObject PostOf(Transform hook)
+        {
+            if (_posts.TryGetValue(hook, out var p)) return p;
+            p = null;
+            string n = hook.name;
+            if (n.StartsWith("PostHook") && hook.parent != null)
             {
-                marker.gameObject.SetActive(on && !Complete && hook == NextHook);
-                marker.localScale = Vector3.one * (1f + 0.15f * Mathf.Sin(Time.time * 5f));
+                var t = hook.parent.Find("LightPost" + n.Substring("PostHook".Length));
+                if (t != null) p = t.gameObject;
             }
+            _posts[hook] = p;
+            return p;
         }
 
         public void Hook()
