@@ -42,13 +42,19 @@ namespace SameShore
         readonly List<ParticleSystem> _bursts = new List<ParticleSystem>();
         int _next;
         ParticleSystem _smoke;
+        ParticleSystem _cloud;   // QA: shared pool of smoke puffs (burst clouds and launch trails)
         Light _flash;
+
+        /// <summary>Smoke puffs emitted so far (tests).</summary>
+        public int SmokePuffs { get; private set; }
+        public ParticleSystem Cloud => _cloud;
         GameObject _reflection;
 
         void Start()
         {
             if (launchButton != null) launchButton.Pressed += () => { if (!Started) StartCoroutine(Show()); };
             for (int i = 0; i < 4; i++) _bursts.Add(MakeBurst());
+            _cloud = MakeCloud();
             _flash = new GameObject("FireworkFlash").AddComponent<Light>();
             _flash.transform.SetParent(transform, false);
             _flash.type = LightType.Point;
@@ -104,12 +110,15 @@ namespace SameShore
             tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             float rise = UnityEngine.Random.Range(1.3f, 1.7f);
             Vector3 mid = Vector3.Lerp(from, target, 0.5f) + Vector3.up * 4f;
+            float nextPuff = 0f;
             for (float t = 0; t < rise; t += Time.deltaTime)
             {
                 float k = t / rise;
                 float e = 1 - (1 - k) * (1 - k);
                 Vector3 a = Vector3.Lerp(from, mid, e), b = Vector3.Lerp(mid, target, e);
                 spark.transform.position = Vector3.Lerp(a, b, e);
+                // a thin trail of smoke behind the rising shell
+                if (t >= nextPuff) { nextPuff = t + 0.07f; Puff(spark.transform.position, UnityEngine.Random.Range(0.35f, 0.6f), UnityEngine.Random.Range(3.5f, 5f), 0.16f); }
                 yield return null;
             }
             Destroy(spark, 0.6f);
@@ -122,7 +131,10 @@ namespace SameShore
             ps.transform.position = p;
             var main = ps.main;
             main.startColor = new ParticleSystem.MinMaxGradient(c, Color.Lerp(c, Color.white, 0.5f));
-            ps.Emit(140);
+            ps.Emit(110);
+            // the burst leaves a real smoke cloud: soft grey puffs, lit a moment by the burst, drifting downwind
+            for (int k = 0; k < 9; k++)
+                Puff(p + UnityEngine.Random.insideUnitSphere * 2.2f, UnityEngine.Random.Range(2.4f, 4f), UnityEngine.Random.Range(7f, 10f), 0.24f);
             StartCoroutine(FlashLight(p, c));
             StartCoroutine(Reflect(p, c));
             Burst?.Invoke(p);
@@ -208,15 +220,84 @@ namespace SameShore
             g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
                       new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0.9f, 0.5f), new GradientAlphaKey(0, 1) });
             col.color = g;
+            // QA perf: streaks as stretched billboards instead of one trail per particle (same look, far cheaper)
             var trails = ps.trails;
-            trails.enabled = true;
-            trails.lifetime = 0.25f;
-            trails.widthOverTrail = 0.35f;
+            trails.enabled = false;
             var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.velocityScale = 0.07f;
+            r.lengthScale = 1.2f;
             r.sharedMaterial = particleMaterial;
-            r.trailMaterial = particleMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            main.maxParticles = 300;
             ps.Play();
             return ps;
+        }
+
+        /// <summary>
+        /// One world-space system for all the smoke (QA: the old smoke reused the sand dust material and did not read as
+        /// smoke). Alpha-blended soft puffs (procedural billowy texture), slow wind drift, they swell and fade out
+        /// smoothly; at most 260 particles.
+        /// </summary>
+        ParticleSystem MakeCloud()
+        {
+            var go = new GameObject("FireworkSmoke");
+            go.transform.SetParent(transform, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 260;
+            main.startSpeed = 0f;
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            var em = ps.emission;
+            em.rateOverTime = 0;
+            var shape = ps.shape;
+            shape.enabled = false;
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(0.35f, 0.7f);     // the evening breeze along the shore
+            vel.y = new ParticleSystem.MinMaxCurve(0.05f, 0.25f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
+            var rot = ps.rotationOverLifetime;
+            rot.enabled = true;
+            rot.z = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
+            var sz = ps.sizeOverLifetime;
+            sz.enabled = true;
+            sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.55f), new Keyframe(0.3f, 1f), new Keyframe(1, 1.8f)));
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.93f, 0.85f), 0), new GradientColorKey(Color.white, 0.12f), new GradientColorKey(new Color(0.85f, 0.88f, 0.95f), 1) },
+                      new[] { new GradientAlphaKey(0f, 0), new GradientAlphaKey(1f, 0.1f), new GradientAlphaKey(0.75f, 0.5f), new GradientAlphaKey(0f, 1) });
+            col.color = g;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.sharedMaterial = SameShoreAssets.I.smoke != null ? SameShoreAssets.I.smoke : SameShoreAssets.I.sandParticle;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            r.sortMode = ParticleSystemSortMode.Distance;
+            r.maxParticleSize = 3f;
+            ps.Play();
+            return ps;
+        }
+
+        void Puff(Vector3 at, float size, float life, float alpha)
+        {
+            if (_cloud == null) return;
+            var ep = new ParticleSystem.EmitParams
+            {
+                position = at,
+                startSize = size,
+                startLifetime = life,
+                startColor = new Color(0.62f, 0.64f, 0.7f, alpha),
+                applyShapeToPosition = false
+            };
+            _cloud.Emit(ep, 1);
+            SmokePuffs++;
         }
 
         void StartSmoke()
@@ -228,14 +309,27 @@ namespace SameShore
             _smoke = go.AddComponent<ParticleSystem>();
             _smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = _smoke.main;
-            main.startLifetime = 4f;
-            main.startSpeed = 0.15f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.15f, 0.35f);
-            main.startColor = new Color(0.55f, 0.55f, 0.55f, 0.18f);
+            main.startLifetime = 5f;
+            main.startSpeed = 0.18f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.32f);
+            main.startColor = new Color(0.6f, 0.62f, 0.66f, 0.2f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 60;
+            main.maxParticles = 40;
             var em = _smoke.emission;
-            em.rateOverTime = 4f;
+            em.rateOverTime = 3f;
+            var col = _smoke.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                      new[] { new GradientAlphaKey(0f, 0), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1) });
+            col.color = g;
+            var vel = _smoke.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(0.1f, 0.25f);
+            vel.y = new ParticleSystem.MinMaxCurve(0f, 0f);
+            vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
             var shape = _smoke.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
             shape.angle = 8f;
@@ -244,7 +338,8 @@ namespace SameShore
             sz.enabled = true;
             sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 2.2f));
             var r = go.GetComponent<ParticleSystemRenderer>();
-            r.sharedMaterial = SameShoreAssets.I.sandParticle;
+            r.sharedMaterial = SameShoreAssets.I.smoke != null ? SameShoreAssets.I.smoke : SameShoreAssets.I.sandParticle;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _smoke.Play();
         }
 

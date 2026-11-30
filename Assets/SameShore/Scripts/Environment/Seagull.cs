@@ -22,6 +22,14 @@ namespace SameShore
         [SerializeField] private float cruiseSpeed = 5f;
         [SerializeField] private float diveSpeed = 7.5f;
         [SerializeField] private float fleeRadius = 3.5f;
+        [Tooltip("QA: the bird's body is hidden when the camera is this close to it (a white gull filling the whole view).")]
+        [SerializeField] private float cameraHideRadius = 0.2f;
+
+        AudioSource _wings;
+        Renderer[] _renderers;
+        bool _hidden;
+        /// <summary>True while the body is hidden because the camera is inside/next to it (tests).</summary>
+        public bool HiddenNearCamera => _hidden;
 
         public Mode State { get; private set; } = Mode.Grounded;
         public Vector3 Velocity => _vel;
@@ -42,6 +50,24 @@ namespace SameShore
             _home = _landSpot = transform.position;
             _orbitAngle = UnityEngine.Random.value * 360f;
             _nextCall = Time.time + UnityEngine.Random.Range(5f, 20f);
+            _renderers = GetComponentsInChildren<Renderer>(true);
+            // QA: the wings are heard in 3D on the bird (loudness follows the flapping; Doppler on the approach)
+            var clip = SameShoreAssets.I.Clip("gull_wingbeat_loop");
+            if (clip != null)
+            {
+                _wings = gameObject.AddComponent<AudioSource>();
+                _wings.clip = clip;
+                _wings.loop = true;
+                _wings.spatialBlend = 1f;
+                _wings.rolloffMode = AudioRolloffMode.Logarithmic;
+                _wings.minDistance = 0.6f;
+                _wings.maxDistance = 30f;
+                _wings.dopplerLevel = 0.6f;
+                _wings.spread = 40f;
+                _wings.volume = 0f;
+                _wings.time = UnityEngine.Random.value * clip.length;
+                _wings.Play();
+            }
         }
 
         // ------------------------------------------------------------------ commands
@@ -180,11 +206,35 @@ namespace SameShore
                     break;
             }
             Animate(dt);
+            CameraClearance();
+            if (_wings != null)
+            {
+                float flap = State == Mode.Grounded ? 0f : Mathf.Clamp01(_flapAmp / 35f);
+                float want = State == Mode.Diving ? 0.35f : flap * (State == Mode.Carrying ? 1f : 0.75f);
+                _wings.volume = Mathf.MoveTowards(_wings.volume, want, dt * 2f);
+                _wings.pitch = Mathf.Lerp(0.85f, 1.25f, Mathf.InverseLerp(1f, 9f, _flapRate));
+            }
             if (Time.time > _nextCall && State != Mode.Diving)
             {
                 _nextCall = Time.time + UnityEngine.Random.Range(6f, 18f);
                 Call(State == Mode.Grounded ? 0.45f : 0.75f);
             }
+        }
+
+        /// <summary>
+        /// QA (the white screen during a capture): from 7.6 cm over the sand a 1.3 m white bird passing through the
+        /// camera filled the whole view. Its body is hidden while the eyes are inside / right next to it; its wings,
+        /// sound, shadow and the haptics carry the moment instead.
+        /// </summary>
+        void CameraClearance()
+        {
+            Transform head = PlayerRig.Head;
+            if (head == null || _renderers == null) return;
+            Vector3 c = body != null ? body.position + body.up * 0.12f : transform.position + Vector3.up * 0.12f;
+            bool hide = (head.position - c).magnitude < cameraHideRadius;
+            if (hide == _hidden) return;
+            _hidden = hide;
+            foreach (var r in _renderers) if (r != null) r.enabled = !hide;
         }
 
         void FleeFromHuman()
@@ -243,7 +293,10 @@ namespace SameShore
             {
                 case Mode.Grounded: amp = 0; rate = 0; fold = 1f; pitch = 0; break;
                 case Mode.Hovering: amp = 22; rate = 9f; fold = 0.15f; pitch = -28f; break;
-                case Mode.Diving: amp = 0; rate = 0; fold = 0.75f; pitch = 0; break;
+                case Mode.Diving:
+                    // stoop with tucked wings, then a braking flare (wings wide, body up) in the last metre
+                    bool flare = (transform.position - _target).magnitude < 1.2f;
+                    amp = flare ? 45 : 0; rate = flare ? 8f : 0; fold = flare ? 0f : 0.75f; pitch = flare ? -32f : 8f; break;
                 case Mode.Circling:
                     // soaring: glide with occasional flaps
                     bool glide = Mathf.Sin(Time.time * 0.7f + _orbitAngle * 0.01f) > -0.2f;

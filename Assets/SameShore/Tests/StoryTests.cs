@@ -88,7 +88,7 @@ namespace SameShore.Tests
                     seat.Seated && Mathf.Abs(PlayerRig.Head.position.y - MeshKit.GroundY(PlayerRig.Head.position) - 1.02f) < 0.12f);
             T.Check($"Sunny afternoon (cycle {day.Cycle:F2})", day.Cycle < 0.05f && RenderSettings.sun != null && RenderSettings.sun.intensity > 1f);
             T.Check($"TODAY'S PLANS with 3 steps ({Obj.Title}, {Obj.Objectives.Count})", Obj.Title == "TODAY'S PLANS" && Obj.Objectives.Count == 3);
-            T.Check("Objectives HUD is a world-space canvas", Obj.HUD.Visible && Obj.HUD.GetComponent<Canvas>().renderMode == RenderMode.WorldSpace);
+            T.Check("Objectives HUD is a world-space panel", Obj.HUD.Visible && Obj.HUD.PanelObject != null);
             yield return Click();   // capture the mouse
             yield return new WaitForSeconds(0.5f);
             var avatar = F<HumanAvatar>();
@@ -304,6 +304,8 @@ namespace SameShore.Tests
             yield return WalkTo(photoTurtle.transform.position, 1.3f, 30f);
             yield return SkipStoryUntil(() => Obj.Get("phone") != null, 20f);
             var phone = F<PhoneCamera>();
+            yield return new WaitForSeconds(0.5f);
+            T.Check("No automatic photo: nothing is taken before the player presses the shutter", !phone.PhotoTaken && phone.Shots == 0);
             yield return Grab(phone, "the phone");
             yield return AimAt(photoTurtle.transform.position);
             yield return new WaitForSeconds(0.5f);
@@ -311,7 +313,7 @@ namespace SameShore.Tests
             yield return Tap(Key.F);
             yield return WaitFor(() => phone.PhotoTaken, 3f);
             yield return new WaitForSeconds(0.4f);
-            T.Check($"Photo taken with flash; pose stored (feet {log.PhotoFeet})", phone.PhotoTaken && log.PhotoTaken && log.PhotoFlash);
+            T.Check($"Photo of the turtle taken with flash (verdict '{phone.LastVerdict}'); pose stored (feet {log.PhotoFeet})", phone.PhotoTaken && log.PhotoTaken && log.PhotoFlash);
 
             // ---- ACT II
             yield return SkipStoryUntil(TurtleReady, 90f);
@@ -403,7 +405,7 @@ namespace SameShore.Tests
         {
             T.Check("Act II: the hatchling (Hatchling state)", TurtleReady());
             yield return CameraChecks();
-            T.Check($"REACH THE OCEAN ({Obj.Objectives.Count} steps)", Obj.Title == "REACH THE OCEAN" && Obj.Objectives.Count >= 6);
+            T.Check($"One goal: REACH THE SHORE ({Obj.Objectives.Count} steps, no 'hole' objective)", Obj.Title == "REACH THE SHORE" && Obj.Get("ocean") != null && Obj.Get("hole") == null);
             foreach (var (c, p) in missed)
                 T.Check($"The missed can is exactly where it fell ({(c.transform.position - p).magnitude:F3} m)", (c.transform.position - p).magnitude < 0.05f);
             var hole = F<SandHole>();
@@ -564,7 +566,8 @@ namespace SameShore.Tests
             if (!story.BitBag) { yield return Tap(Key.E); yield return null; }
             T.Check("Hungry... the jellyfish is a plastic bag (bite)", story.BitBag);
             yield return new WaitForSeconds(1f);
-            T.Check($"Discomfort: slowed ({turtle.ExternalSpeedMultiplier:F2}), not dead", turtle.ExternalSpeedMultiplier < 1f && turtle.enabled);
+            T.Check($"Discomfort: swallowed (bag gone {!bag.gameObject.activeSelf}), red pain tint {HurtFeedback.Weight:F2}, slowed ({turtle.ExternalSpeedMultiplier:F2}), not dead",
+                    story.BagSwallowed && !bag.gameObject.activeSelf && HurtFeedback.Weight > 0.3f && turtle.ExternalSpeedMultiplier < 1f && turtle.enabled);
             yield return AimAt(bp + Vector3.up * 0.02f);
             SaveView("13_jellyfish_bag.png");
             yield return new WaitForSeconds(6f);
@@ -605,7 +608,8 @@ namespace SameShore.Tests
             T.Check("Almost there...", story.AlmostThere);
             T.Check("Reached the water -> ending", GM.Current == GameState.End);
             yield return WaitFor(() => Director.EndingCarried, 20f);
-            T.Check($"Ending: the gull grabs her as the wave arrives and carries her off ({Director.EndingLift:F1} m up)", Director.EndingCarried && Director.EndingLift > 2f);
+            T.Check($"Ending: relief at the water first ({Director.ReliefPlayed}), then the gull carries her off ({Director.EndingLift:F1} m up), the veil always black ({Director.CaptureVeilWasBlack})",
+                    Director.ReliefPlayed && Director.EndingCarried && Director.EndingLift > 2f && Director.CaptureVeilWasBlack);
             T.Check($"She reached the sea with strength {vit.Strength:P0} (lights and gulls weaken, never kill)", vit.Strength >= 0.2f);
             yield return WaitFor(() => FindButton("Main menu") != null, 30f);
             var title = GameObject.Find("EndScreen")?.GetComponentInChildren<TextMeshPro>();

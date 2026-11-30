@@ -79,9 +79,19 @@ namespace SameShore
         Action _skipAction;
 
         // ================================================================== startup
+        TurtleScore score;
+
         void Start()
         {
             BuildUI();
+            // QA: the hatchling's adaptive score (tension on land, danger layer, relief at the sea)
+            score = gameObject.AddComponent<TurtleScore>();
+            score.story = turtleStory;
+            score.gulls = gulls;
+            score.vitality = FindFirstObjectByType<TurtleVitality>();
+            score.hearing = FindFirstObjectByType<TurtleHearing>();
+            score.giant = FindFirstObjectByType<GiantHuman>();
+            if (gulls != null) gulls.score = score;
             turtle.ReachedGoal += () => { if (!_ending) StartCoroutine(Ending()); };
             turtle.Message += m => ShowHint(m, 5f);
             if (turtleStory != null) turtleStory.Message += ShowHint;
@@ -505,6 +515,8 @@ namespace SameShore
                 turtle.TeleportTo(spawn - Vector3.up * buried, yaw);
             }
             turtleStory.Begin();
+            score.Begin();
+            HurtFeedback.Clear();
             yield return new WaitForSeconds(0.4f);
             StartCoroutine(FadeRoutine(0f, 3f));
             if (emerge)
@@ -524,7 +536,7 @@ namespace SameShore
             }
             else yield return new WaitForSeconds(2.5f);
             turtle.Begin();
-            objectives.Begin("REACH THE OCEAN", turtleStory.BuildObjectives());
+            objectives.Begin("REACH THE SHORE", turtleStory.BuildObjectives());
             ShowHint(DesktopTestingMode.Active
                 ? "<b>W</b> crawl  ·  <b>S</b> back  ·  <b>A / D</b> turn your body slowly\n<b>Space</b> sudden burst  ·  mouse: look around"
                 : "<b>Stick forward</b>: crawl  ·  <b>back</b>: reverse  ·  <b>left / right</b>: turn slowly\n<b>A / X</b>: sudden burst  ·  look around freely", 10f);
@@ -553,11 +565,37 @@ namespace SameShore
         public bool EndingCarried { get; private set; }
         /// <summary>Highest the hatchling was lifted during the ending (tests).</summary>
         public float EndingLift { get; private set; }
+        /// <summary>The relief beat at the water was played (tests).</summary>
+        public bool ReliefPlayed { get; private set; }
+        /// <summary>Highest screen veil and whether it was ever not black during the capture (tests: the white screen).</summary>
+        public float CaptureVeilPeak { get; private set; }
+        public bool CaptureVeilWasBlack { get; private set; } = true;
+
+        [Header("Ending")]
+        [Tooltip("The team's ending: after the relief of reaching the water, a gull takes her (one in a thousand survives). Off = she swims away.")]
+        [SerializeField] private bool gullTakesHerAtEnd = true;
+        [SerializeField] private float reliefSeconds = 4.2f;
 
         /// <summary>
-        /// The ending: as the wave reaches her, a gull swoops in from the sea (in front of her, visible), grabs her
-        /// and climbs away with her over the water. Comfort: no rotation of the view, one smooth slow climb with
-        /// eased acceleration, the view darkening progressively until black; the whole lift lasts ~3.6 s.
+        /// QA: reaching the water must feel like relief and achievement. The wave washes over her, the tension in the
+        /// score resolves into a warm swell, the danger and pain tints clear, a soft swell in the hands, and a short line.
+        /// </summary>
+        IEnumerator ReliefBeat(Coroutine wave)
+        {
+            ReliefPlayed = true;
+            if (score != null) score.Relief();
+            HurtFeedback.Clear();
+            XRInput.HapticBoth(0.12f, 0.6f, 0.2f);
+            ambient.Duck(0.25f, 1.5f);
+            yield return Subtitle("The sea.\nYou made it.", reliefSeconds - 1.6f, false);
+        }
+
+        /// <summary>
+        /// After the relief, the gull: it swoops in from the sea (in front of her, visible), passes over her eyes and
+        /// takes her from above and behind, then climbs away over the water. QA fixes: the bird never passes through
+        /// the camera (its body sits ~30 cm above and behind the eyes, and Seagull hides it if it ever gets within
+        /// 20 cm), so the view can never fill with white feathers; the veil is explicitly black. Comfort: no rotation
+        /// of the view, one smooth eased climb, wing beats felt in the hands, wind rising, darkening to black.
         /// </summary>
         IEnumerator GullTakesHer(Seagull gull)
         {
@@ -567,29 +605,44 @@ namespace SameShore
             if (seaDir.sqrMagnitude < 0.01f) seaDir = Vector3.forward;
             seaDir.Normalize();
             Vector3 side = Vector3.Cross(Vector3.up, seaDir);
+            Vector3 grip = Vector3.up * 0.3f - seaDir * 0.1f;   // where the bird holds her: above and behind the eyes
+            fader.SetColor(Color.black);
 
-            // 1) out of the night sky over the waves, straight at her, while the wave rushes in
+            // 1) out of the night sky over the waves, straight at her: heard, then seen, its shadow racing in
             gull.TeleportTo(p + seaDir * 9f + side * 1.5f + Vector3.up * 4.5f);
             gull.Screech();
-            yield return new WaitForSeconds(0.5f);
+            if (score != null) score.Hit(0.8f);
+            yield return new WaitForSeconds(0.6f);
             bool arrived = false;
-            gull.Dive(p + Vector3.up * 0.1f, () => arrived = true);
-            AudioOneShot.Play2D(SameShoreAssets.I.Clip("wings_fast"), 0.8f);
-            for (float t = 0; t < 4f && !arrived; t += Time.deltaTime) yield return null;
+            gull.Dive(p + grip, () => arrived = true);
+            AudioOneShot.PlayAt(SameShoreAssets.I.Clip("wings_fast"), gull.transform.position, 0.9f, 0.6f, 30f);
+            for (float t = 0; t < 4f && !arrived; t += Time.deltaTime)
+            {
+                float d = (gull.transform.position - p).magnitude;
+                if (Mathf.Repeat(t, Mathf.Lerp(0.12f, 0.4f, d / 8f)) < Time.deltaTime) XRInput.HapticBoth(Mathf.Lerp(0.3f, 0.05f, d / 8f), 0.04f, 0.3f);
+                yield return null;
+            }
 
-            // 2) the grab: a thump, the sand drops away
+            // 2) the grab: talons on the shell, the sand drops away
             AudioOneShot.Play2D(SameShoreAssets.I.Clip("gull_strike"), 0.85f);
+            HurtFeedback.Pulse(0.55f, 2.5f, false);
             XRInput.HapticBoth(0.7f, 0.25f);
-            fader.SetColor(Color.black);
             var cc = body.GetComponent<CharacterController>();
             if (cc != null) cc.enabled = false;
-            gull.Carry(body, Vector3.up * 0.14f);
+            gull.Carry(body, grip);
             ambient.Duck(0.5f, 2.5f);
+            var wind = gameObject.AddComponent<AudioSource>();
+            wind.clip = SameShoreAssets.I.Clip("wind_loop");
+            wind.loop = true;
+            wind.spatialBlend = 0f;
+            wind.volume = 0f;
+            wind.ignoreListenerVolume = true;
+            if (wind.clip != null) wind.Play();
 
             // 3) carried off over the water: one smooth climb (eased), the view darkens progressively
             Vector3 from = body.position;
             Vector3 to = from + seaDir * 4f + side * 0.8f + Vector3.up * 3f;
-            const float seconds = 3.6f;
+            const float seconds = 3.8f;
             for (float t = 0; t < seconds; t += Time.deltaTime)
             {
                 float k = t / seconds;
@@ -597,14 +650,28 @@ namespace SameShore
                 body.position = Vector3.Lerp(from, to, e) + Vector3.up * Mathf.Sin(t * 9f) * 0.01f * k;   // wing beats
                 EndingLift = Mathf.Max(EndingLift, body.position.y - from.y);
                 fader.SetAlphaDirect(Mathf.SmoothStep(0f, 0.75f, k));
-                if (Mathf.Repeat(t, 0.45f) < Time.deltaTime) XRInput.HapticBoth(0.18f, 0.05f);
+                wind.volume = Mathf.Lerp(0f, 0.6f, e);
+                // each downstroke felt in both hands (synchronised with the 'wing beats' of the climb)
+                if (Mathf.Repeat(t, 0.7f) < Time.deltaTime) XRInput.HapticBoth(0.22f, 0.07f, 0.4f);
+                TrackVeil();
                 yield return null;
             }
             finalWave.Clear();
             yield return fader.FadeTo(1f, 0.8f);
+            TrackVeil();
+            for (float t = 0; t < 1f; t += Time.deltaTime) { wind.volume = Mathf.Lerp(0.6f, 0f, t); yield return null; }
+            Destroy(wind);
             ambient.Duck(0f, 1.2f);
             PlayInDark(SameShoreAssets.Pick(SameShoreAssets.I.gullCalls), 0.4f, 0.9f);
             yield return new WaitForSeconds(1.5f);
+        }
+
+        void TrackVeil()
+        {
+            if (fader == null) return;
+            CaptureVeilPeak = Mathf.Max(CaptureVeilPeak, fader.Alpha);
+            Color c = fader.FadeColor;
+            if (fader.Alpha > 0.2f && (c.r > 0.2f || c.g > 0.2f || c.b > 0.2f)) CaptureVeilWasBlack = false;
         }
 
         IEnumerator Ending()
@@ -612,12 +679,14 @@ namespace SameShore
             _ending = true;
             _busy = true;
             turtleStory.Stop();
+            if (gulls != null) gulls.Stop();
             objectives.HUD.Suppressed = true;
             ShowHint("", 0.01f);
             objectives.Stop();
-            // the wave comes for her... and so does the gull
-            var gull = gulls != null ? gulls.Gull : null;
+            var gull = gullTakesHerAtEnd && gulls != null ? gulls.Gull : null;
+            // the wave reaches her: relief first
             Coroutine wave = StartCoroutine(finalWave.Play(turtle.transform, sea, ambient, gull == null));
+            yield return ReliefBeat(wave);
             if (gull != null) yield return GullTakesHer(gull);
             else
             {
@@ -626,7 +695,6 @@ namespace SameShore
                 finalWave.StopUnderwater();
                 ambient.Duck(0f, 1.2f);
                 yield return new WaitForSeconds(1.3f);
-                PlayInDark(SameShoreAssets.I.Clip("gull_strike"), 0.85f, 1f);
             }
             EndingCarried = gull != null;
             yield return new WaitForSeconds(3.2f);

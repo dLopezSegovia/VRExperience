@@ -204,24 +204,39 @@ namespace SameShore
             return nest.position;
         }
 
+        /// <summary>
+        /// QA: one clear goal. The hatchling's only objective is the sea ("Reach the Shore"); the cans, the hole, the
+        /// gulls, the "jellyfish" and the giant are things that happen on the way (they still exist and still depend on
+        /// what the human did), not separate goals that pull attention off the route. Progress shows the distance left
+        /// and the strength.
+        /// </summary>
         public List<Objective> BuildObjectives()
         {
-            var list = new List<Objective>
+            return new List<Objective>
             {
                 new Objective { Id = "nest", Title = "Crawl out of the nest", Sticky = true, HideMarker = true, Check = () => LeftNest },
-                new Objective { Id = "glow", Title = "Head for the glow of the sea", Sticky = true, HideMarker = true, Check = () => DistanceToSea < 12.8f },
+                new Objective { Id = "ocean", Title = "Reach the Shore", Sticky = true, HideMarker = true,
+                                Check = () => GameManager.Instance != null && GameManager.Instance.Current == GameState.End,
+                                Progress = ShoreProgress },
             };
-            if (CansOnRoute > 0)
-                list.Add(new Objective { Id = "cans", Title = "Find a way past the giant cans", Sticky = true, HideMarker = true, Check = () => PassedCans });
-            list.Add(new Objective { Id = "hole", Title = "Get past the hole", Sticky = true, HideMarker = true, Check = () => PassedHole,
-                                     Progress = () => FellInHole && !PassedHole ? "climb out!" : "" });
-            list.Add(new Objective { Id = "gull", Title = "Watch the sky", Sticky = true, HideMarker = true, Check = () => gulls == null || gulls.SecondDone });
-            list.Add(new Objective { Id = "food", Title = "Something to eat?", Sticky = true, HideMarker = true, Check = () => PassedBag || BitBag });
-            list.Add(new Objective { Id = "giant", Title = "Get past the giant", Sticky = true, HideMarker = true, Check = () => PassedGiant });
-            list.Add(new Objective { Id = "ocean", Title = "Reach the ocean", Sticky = true, HideMarker = true,
-                                     Check = () => GameManager.Instance != null && GameManager.Instance.Current == GameState.End,
-                                     Progress = () => vitality != null ? vitality.StatusText() : "" });
-            return list;
+        }
+
+        int _shownMetres = -1, _shownStrength = -1;
+        bool _shownDazzle;
+        string _progress = "";
+
+        /// <summary>"12 m · 80 %" (cached: rebuilt only when a number changes).</summary>
+        string ShoreProgress()
+        {
+            int m = Mathf.CeilToInt(DistanceToSea);
+            int st = vitality != null ? Mathf.RoundToInt(vitality.Strength * 100f) : -1;
+            bool dz = vitality != null && vitality.Dazzle > 0.2f;
+            if (m != _shownMetres || st != _shownStrength || dz != _shownDazzle)
+            {
+                _shownMetres = m; _shownStrength = st; _shownDazzle = dz;
+                _progress = st >= 0 ? $"{m} m  ·  {st} %{(dz ? "  <color=#FFB060>dazzled</color>" : "")}" : $"{m} m";
+            }
+            return _progress;
         }
 
         void Update()
@@ -263,6 +278,8 @@ namespace SameShore
                     _jellyPrompt = true;
                     Say("You're hungry...\nIs that a jellyfish?", 5f);
                 }
+                // QA: the "jellyfish" is outlined like any interactive thing (brighter when close enough to bite)
+                if (_jellyPrompt) Highlighter.Request(bag.gameObject, dist < 0.45f ? Highlighter.Aimed : Highlighter.Relevant);
                 if (_jellyPrompt && (dist < 0.24f || (dist < 0.45f && (XRInput.AnyTriggerDown || XRInput.KeyDown(XRInput.KeyId.E)))))
                     StartCoroutine(BiteBag());
             }
@@ -299,22 +316,45 @@ namespace SameShore
                 turtle.ExternalSpeedMultiplier = Mathf.MoveTowards(turtle.ExternalSpeedMultiplier, 1f, Time.deltaTime * 0.3f);
         }
 
+        /// <summary>The bag was swallowed (tests).</summary>
+        public bool BagSwallowed { get; private set; }
+
+        /// <summary>
+        /// QA: biting the plastic must read immediately as harmful. The bag is pulled into the mouth and disappears
+        /// (swallowed), the crinkle and a gag are heard, a dark red pain tint closes in from the edges and throbs slowly
+        /// (HurtFeedback: no flash, no flicker), the controllers give two moderate pulses, and the hatchling is slowed
+        /// for a few seconds (the existing consequence).
+        /// </summary>
         IEnumerator BiteBag()
         {
             BitBag = true;
             bag.Bitten = true;
             turtle.Stun(0.6f);
-            AudioOneShot.PlayAt(SameShoreAssets.I.Clip("plastic_crinkle"), bag.transform.position, 0.9f, 0.05f, 2f);
-            XRInput.HapticBoth(0.5f, 0.2f);
-            BeachLog.I?.Record("the hatchling bit the plastic bag", bag.transform.position);
-            yield return new WaitForSeconds(0.8f);
-            Say("It's not a jellyfish.\nIt's a plastic bag.", 5f);
-            AudioOneShot.Play2D(SameShoreAssets.I.Clip("turtle_gag"), 0.7f);
+            Vector3 bagPos = bag.transform.position;
+            AudioOneShot.PlayAt(SameShoreAssets.I.Clip("plastic_crinkle"), bagPos, 0.9f, 0.05f, 2f);
+            BeachLog.I?.Record("the hatchling swallowed a piece of the plastic bag", bagPos);
+            // swallowed: drawn into the mouth and gone
+            Transform bt = bag.transform;
+            Vector3 s0 = bt.localScale, p0 = bt.position;
+            Transform eyes = PlayerRig.Head;
+            for (float t = 0; t < 0.6f; t += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / 0.6f);
+                Vector3 mouth = eyes != null ? eyes.position - Vector3.up * 0.02f + Vector3.ProjectOnPlane(eyes.forward, Vector3.up).normalized * 0.03f : turtle.transform.position;
+                bt.position = Vector3.Lerp(p0, mouth, k * 0.85f);
+                bt.localScale = s0 * (1f - k);
+                yield return null;
+            }
+            bag.gameObject.SetActive(false);
+            BagSwallowed = true;
+            HurtFeedback.Pulse(0.85f, 4.5f, true, SameShoreAssets.I.Clip("turtle_gag"), 0.75f);
+            AudioOneShot.Play2D(SameShoreAssets.I.Clip("pain_groan"), 0.55f);
             turtle.ExternalSpeedMultiplier = 0.45f;
             _slowUntil = Time.time + 5f;
-            if (ScreenFader.Instance != null) ScreenFader.Instance.Flash(new Color(0.05f, 0.04f, 0.03f), 0.35f, 1.6f);
+            if (vitality != null) vitality.Hurt(0.12f);
+            Say("It's not a jellyfish.\nIt's a plastic bag - and you swallowed it.", 5f);
             yield return new WaitForSeconds(5.5f);
-            Say("You spit it out. Your throat still burns.\nPlastic can stay in a turtle's gut for weeks. Keep going.", 6f);
+            Say("Your stomach burns. Plastic can stay in a turtle's gut for weeks.\nKeep going.", 6f);
         }
 
         void OnFlash()

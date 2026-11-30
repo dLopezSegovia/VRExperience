@@ -111,6 +111,8 @@ namespace SameShore
                 c.Thrown = true;
                 c.throwTime = Time.time;
                 g.grabbingEnabled = false;
+                var rec = c.GetComponent<RecoverableItem>();
+                if (rec != null) rec.Retired = true;
                 Thrown++;
                 var rb = c.GetComponent<Rigidbody>();
                 Vector3 target = binTrigger != null ? binTrigger.bounds.center : c.transform.position + Vector3.forward * 3f;

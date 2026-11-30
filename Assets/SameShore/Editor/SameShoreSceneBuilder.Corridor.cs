@@ -41,6 +41,11 @@ namespace SameShore.EditorTools
                 }
             min -= Vector2.one * (BermHalfWidth + 0.5f);
             max += Vector2.one * (BermHalfWidth + 0.5f);
+            // QA: the shore band smoothed below (around the corridor, not the whole beach)
+            min = Vector2.Min(min, new Vector2(cx - ShoreHalfWidth - 3f, zs - ShoreBandUp - 1.5f));
+            max = Vector2.Max(max, new Vector2(cx + ShoreHalfWidth + 3f, zs + ShoreBandDown + 1.5f));
+            float shoreSlope = MeasureShoreSlope();
+            Debug.Log($"[SameShore] shore band: fitted slope {shoreSlope:F3} (rise per metre up the beach)");
             EnsureFolder(Gen + "/Terrain");
             int ti = 0;
             foreach (Terrain t in _terrains)
@@ -64,12 +69,26 @@ namespace SameShore.EditorTools
                 int w = x1 - x0 + 1, h = y1 - y0 + 1;
                 if (w <= 1 || h <= 1) continue;
                 float[,] hs = data.GetHeights(x0, y0, w, h);
-                int raised = 0;
+                int raised = 0, smoothed = 0;
                 for (int j = 0; j < h; j++)
                 for (int i = 0; i < w; i++)
                 {
                     float wx = tp.x + (x0 + i) / (float)(res - 1) * size.x;
                     float wz = tp.z + (y0 + j) / (float)(res - 1) * size.z;
+                    // QA (shore): blend the sand right at the waterline towards an even ramp with the beach's own slope,
+                    // so the sea meets a smooth, gently sloping surface (no bumps poking through the water plane, no
+                    // steps in the swash) while the wet band and the run-up keep their width
+                    float dd = zs - wz;
+                    float wBand = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-ShoreBandDown, -ShoreBandDown + 1f, dd)) *
+                                  (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ShoreBandUp - 1.2f, ShoreBandUp, dd)));
+                    float wSide = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ShoreHalfWidth - 3f, ShoreHalfWidth, Mathf.Abs(wx - (cx + 1f))));
+                    float wShore = wBand * wSide;
+                    if (wShore > 0f)
+                    {
+                        float target = (WaterLevel + shoreSlope * dd - tp.y) / size.y;
+                        hs[j, i] = Mathf.Lerp(hs[j, i], target, wShore * 0.85f);
+                        smoothed++;
+                    }
                     float add = 0f;
                     for (int e = 0; e < edges.Count; e++)
                     {
@@ -84,9 +103,27 @@ namespace SameShore.EditorTools
                 }
                 data.SetHeights(x0, y0, hs);
                 EditorUtility.SetDirty(data);
-                Debug.Log($"[SameShore] corridor berms sculpted into {path}: {raised} samples, spacing {size.x / (res - 1):F3} m");
+                Debug.Log($"[SameShore] corridor berms sculpted into {path}: {raised} samples, shore smoothed on {smoothed}, spacing {size.x / (res - 1):F3} m");
             }
             AssetDatabase.SaveAssets();
+        }
+
+        const float ShoreHalfWidth = 11f;   // metres either side of the corridor
+        const float ShoreBandUp = 4.2f;     // up the beach from the waterline
+        const float ShoreBandDown = 2f;     // under the water
+
+        /// <summary>Average rise per metre of the original beach between the waterline and 3.5 m up, across the band.</summary>
+        static float MeasureShoreSlope()
+        {
+            float sum = 0f;
+            int n = 0;
+            for (float x = cx - 6f; x <= cx + 8f; x += 1f)
+            {
+                float h0 = Ground(x, zs - 0.2f), h1 = Ground(x, zs - 3.5f);
+                float k = (h1 - h0) / 3.3f;
+                if (k > 0.005f && k < 0.4f) { sum += k; n++; }
+            }
+            return n > 0 ? Mathf.Clamp(sum / n, 0.03f, 0.12f) : 0.06f;
         }
 
         static float DistToPolyline(Vector2 p, Vector2[] layout, out float along, out float dHere)

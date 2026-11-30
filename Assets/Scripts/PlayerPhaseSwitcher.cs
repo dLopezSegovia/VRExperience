@@ -25,6 +25,8 @@ public class PlayerPhaseSwitcher : MonoBehaviour
     [SerializeField] private Transform eyeAnchor;
     [Tooltip("Si la cabeza real se aleja de los ojos más que esto (metros de mundo) durante un rato, se recalibra con un fundido corto.")]
     [SerializeField] private float recalibrateDistance = 0.035f;
+    [Tooltip("QA: tolerancia vertical (metros de mundo). 0.012 = 24 cm reales: si el jugador se levanta o se sienta, los ojos de la tortuga no suben ni bajan, se recolocan.")]
+    [SerializeField] private float recalibrateVertical = 0.012f;
 
     [Header("Se desactiva en la fase tortuga")]
     [Tooltip("Cualquier componente del player cuyo nombre contenga alguno de estos textos.")]
@@ -176,7 +178,7 @@ public class PlayerPhaseSwitcher : MonoBehaviour
         if (!_inTurtle || eyeAnchor == null || head == null || _recalibrating) return;
         // the player walked away in the real room (or stood up / sat down): re-seat the eyes after a moment
         Vector3 err = eyeAnchor.position - head.position;
-        bool far = new Vector2(err.x, err.z).magnitude > recalibrateDistance || Mathf.Abs(err.y) > recalibrateDistance;
+        bool far = new Vector2(err.x, err.z).magnitude > recalibrateDistance || Mathf.Abs(err.y) > recalibrateVertical;
         _driftTime = far ? _driftTime + Time.deltaTime : 0f;
         if (_driftTime > 0.8f)
         {
@@ -189,7 +191,7 @@ public class PlayerPhaseSwitcher : MonoBehaviour
     {
         _recalibrating = true;
         var fader = SameShore.ScreenFader.Instance;
-        if (fader != null) yield return fader.FadeTo(1f, 0.2f);
+        if (fader != null) { fader.SetColor(Color.black); yield return fader.FadeTo(1f, 0.2f); }
         AlignHeadToEyes();
         _driftTime = 0f;
         if (fader != null) yield return fader.FadeTo(0f, 0.3f);

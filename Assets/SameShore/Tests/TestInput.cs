@@ -193,6 +193,9 @@ namespace SameShore.Tests
             return b.center;
         }
 
+        /// <summary>Sub-folder of Logs/ for the screenshots (QA runs use their own).</summary>
+        public static string ViewFolder = "Views";
+
         public static void SaveView(string file)
         {
             var cam = PlayerRig.HeadCamera;
@@ -206,8 +209,8 @@ namespace SameShore.Tests
             tex.ReadPixels(new Rect(0, 0, 960, 540), 0, 0);
             tex.Apply();
             RenderTexture.active = null;
-            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(Application.dataPath, "../Logs/Views"));
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(Application.dataPath, "../Logs/Views/" + file), tex.EncodeToPNG());
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(Application.dataPath, "../Logs/" + ViewFolder));
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(Application.dataPath, "../Logs/" + ViewFolder + "/" + file), tex.EncodeToPNG());
             Object.Destroy(rt);
             Object.Destroy(tex);
         }

@@ -71,6 +71,7 @@ namespace SameShore.EditorTools
             BuildDecor();
             BuildCorridor();
             BuildShoreDetails();
+            BuildHatchlingGuides();   // QA: nest-mates' trails + horizon glow (where to go, without arrows)
             BuildNightHorizon();
             var footprints = BuildFootprints(systems);
             var gulls = BuildGulls();
@@ -1076,7 +1077,8 @@ namespace SameShore.EditorTools
                 Transform pro = FindPrefix(model.transform, "Wing02.R_");
                 var voice = g.AddComponent<AudioSource>();
                 voice.spatialBlend = 1;
-                voice.minDistance = 1.5f;
+                voice.minDistance = 1.0f;   // QA: closer, more present calls (spatial)
+                voice.spread = 30f;
                 voice.maxDistance = 45f;
                 voice.rolloffMode = AudioRolloffMode.Logarithmic;
                 voice.dopplerLevel = 0;
@@ -1216,8 +1218,9 @@ namespace SameShore.EditorTools
             }
             foreach (float dx in new[] { -10f, 4f, 18f })
             {
-                channels.Add(new AmbientAudio.Channel { name = "Waves", source = Src("Waves", C("ocean_waves_loop"), L(dx, -2f, 0.5f), 0.85f, 7f, 90f), humanVolume = 0.34f, hatchlingVolume = 0f });   // the sea: present but well under the music and voices
-                channels.Add(new AmbientAudio.Channel { name = "WavesClose", source = Src("WavesHatchling", C("ocean_waves_close_loop"), L(dx, -2f, 0.5f), 0.7f, 9f, 90f), humanVolume = 0f, hatchlingVolume = 0.3f });   // the sea stays under the human music for the hatchling
+                // QA mix: the waves moderate for the human; for the hatchling clearly IN FRONT (more spatial) - the sea calls
+                channels.Add(new AmbientAudio.Channel { name = "Waves", source = Src("Waves", C("ocean_waves_loop"), L(dx, -2f, 0.5f), 0.85f, 7f, 90f), humanVolume = 0.28f, hatchlingVolume = 0f });
+                channels.Add(new AmbientAudio.Channel { name = "WavesClose", source = Src("WavesHatchling", C("ocean_waves_close_loop"), L(dx, -2f, 0.5f), 0.9f, 6f, 90f), humanVolume = 0f, hatchlingVolume = 0.32f });
             }
             channels.Add(new AmbientAudio.Channel { name = "Wind", source = Src("Wind", C("wind_loop"), L(0, 8, 2), 0f, 1, 10), humanVolume = 0.2f, hatchlingVolume = 0.07f, hatchlingLowpass = 2500f });
             // (the music now comes from the human's own speaker, see MusicPlayer / TurtleHearing)
@@ -1303,6 +1306,7 @@ namespace SameShore.EditorTools
             var avatar = avatarRoot.AddComponent<HatchlingAvatar>();
             WireHawksbill(avatar, model);
             avatar.controller = turtle;
+            avatar.followGaze = true;   // QA: the visible neck follows the gaze (limited, smoothed); the camera stays 1:1
             var strokeSrc = body.AddComponent<AudioSource>();
             strokeSrc.spatialBlend = 0;
             strokeSrc.playOnAwake = false;
@@ -1442,6 +1446,7 @@ namespace SameShore.EditorTools
             var fader = systems.gameObject.AddComponent<ScreenFader>();
             // Quest 3: refresh rate / foveation / perf levels, comfort tunnelling, Touch Plus control cards
             systems.gameObject.AddComponent<QuestPerformance>();
+            systems.gameObject.AddComponent<PerfMonitor>();   // QA: frame time / hitches / GC in the Player.log
             systems.gameObject.AddComponent<ComfortVignette>();
             systems.gameObject.AddComponent<ControlsHint>();
             // Editor without a headset: mouse/keyboard testing (inactive on Quest / with Link)

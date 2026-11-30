@@ -295,6 +295,12 @@ namespace SameShore
             _ray.SetPosition(1, end);
         }
 
+        /// <summary>Tests / desktop: the same distance pull as pointing + grip on the headset.</summary>
+        public void DebugPull(VRGrabbable g) { if (Held == null && g != null) PullFromDistance(g); }
+
+        /// <summary>The control point of the last pull's arc and whether that arc was clear of obstacles (tests).</summary>
+        public bool LastPullClear { get; private set; }
+
         /// <summary>Grip while pointing: the object flies to the hand along an obstacle-free arc and is then held.</summary>
         void PullFromDistance(VRGrabbable g)
         {
@@ -307,6 +313,7 @@ namespace SameShore
             float dist = (to - from).magnitude;
             _pullDur = Mathf.Clamp(0.2f + dist * 0.09f, 0.22f, 0.5f);
             _pullCtrl = ArcControl(g, from, to);
+            LastPullClear = ArcClear(g, from, _pullCtrl, to, Mathf.Clamp(Bounds(g).extents.magnitude, 0.03f, 0.2f), PlayerRig.Root);
             _pullT = 0f;
             DistanceGrabs++;
             g.transform.SetPositionAndRotation(from, fromRot);

@@ -38,6 +38,9 @@ namespace SameShore
         public bool SwoopStruck { get; private set; }
         public event Action<string, float> Message;
         public Seagull Gull => gull;
+        /// <summary>An attack is in progress (the score's danger layer follows it).</summary>
+        public bool Running => _run != null;
+        public TurtleScore score;
 
         GameObject _shadow, _ring;
         Coroutine _run;
@@ -123,6 +126,7 @@ namespace SameShore
             for (float k = 0; k < 6f; k += Time.deltaTime)
             {
                 PlaceShadow(gull.transform.position, 0.45f);
+                ThreatHaptics(t.transform);
                 if (Flat(gull.transform.position - t.transform.position) < 6.5f) break;
                 yield return null;
             }
@@ -131,8 +135,9 @@ namespace SameShore
             Attacks++;
             Vector3 strike = Lead(t, 1f);
             bool arrived = false;
-            gull.Dive(strike + Vector3.up * 0.06f, () => arrived = true);
-            AudioOneShot.Play2D(SameShoreAssets.I.Clip("wings_fast"), 0.55f);
+            // QA: the stoop aims just over the shell (talons down), so the bird never passes through the eyes
+            gull.Dive(strike + Vector3.up * StrikeHeight, () => arrived = true);
+            AudioOneShot.PlayAt(SameShoreAssets.I.Clip("wings_fast"), gull.transform.position, 0.8f, 0.5f, 25f);
             bool committed = false;
             for (float k = 0; k < 4f && !arrived; k += Time.deltaTime)
             {
@@ -140,10 +145,11 @@ namespace SameShore
                 if (!committed)
                 {
                     strike = Lead(t, Mathf.Clamp(dist / 3.5f, 0.3f, 1.2f));
-                    gull.Retarget(strike + Vector3.up * 0.06f);
+                    gull.Retarget(strike + Vector3.up * StrikeHeight);
                     if (dist < 3.5f) committed = true;   // from here on it cannot correct: dodge now
                 }
                 PlaceShadow(gull.transform.position, 0.5f);
+                ThreatHaptics(t.transform);
                 yield return null;
             }
             Vector3 tp = t.transform.position;
@@ -173,14 +179,35 @@ namespace SameShore
             return t.transform.position + new Vector3(v.x, 0f, v.z) * seconds;
         }
 
+        const float StrikeHeight = 0.2f;
+        float _nextHaptic;
+
+        /// <summary>
+        /// QA: the danger can be anticipated with the hands too: a soft rumble on the controller on the gull's side,
+        /// stronger as it closes in (moderate, a few pulses per second, never continuous).
+        /// </summary>
+        void ThreatHaptics(Transform turtle)
+        {
+            if (Time.time < _nextHaptic || gull == null) return;
+            Vector3 to = gull.transform.position - turtle.position;
+            float d = to.magnitude;
+            if (d > 8f) return;
+            _nextHaptic = Time.time + Mathf.Lerp(0.15f, 0.45f, d / 8f);
+            float side = Vector3.Dot(to.normalized, turtle.right);
+            float a = Mathf.Lerp(0.35f, 0.08f, d / 8f);
+            if (side < 0.3f) XRInput.Haptic(Hand.Left, a * (side < -0.3f ? 1f : 0.6f), 0.05f, 0.3f);
+            if (side > -0.3f) XRInput.Haptic(Hand.Right, a * (side > 0.3f ? 1f : 0.6f), 0.05f, 0.3f);
+        }
+
         void Land(TurtleController t, Vector3 strike, Vector3 seaDir, string line)
         {
             Struck = true;
             Hits++;
-            AudioOneShot.Play2D(SameShoreAssets.I.Clip("gull_strike"), 0.7f);
-            // a soft dark-red pulse at the edges (no white flash), a short haptic thump
-            if (ScreenFader.Instance != null) ScreenFader.Instance.Flash(new Color(0.25f, 0.02f, 0.02f), 0.25f, 0.6f);
-            XRInput.HapticBoth(0.6f, 0.15f);
+            AudioOneShot.Play2D(SameShoreAssets.I.Clip("gull_strike"), 0.75f);
+            AudioOneShot.PlayAt(SameShoreAssets.I.gullScreech, gull.transform.position, 0.9f, 0.6f, 30f);
+            // QA: a dark red pain tint from the edges (HurtFeedback, no flash), moderate haptics, the score reacts
+            HurtFeedback.Pulse(0.6f, 3f, true);
+            if (score != null) score.Hit(1f);
             t.Stun(0.8f);
             Vector3 tp = t.transform.position;
             Vector3 push = Vector3.ProjectOnPlane(tp - strike, Vector3.up);
@@ -243,11 +270,12 @@ namespace SameShore
                 yield return null;
             }
             bool arrived = false;
-            gull.Dive(strike + Vector3.up * 0.08f, () => arrived = true);
-            AudioOneShot.Play2D(SameShoreAssets.I.Clip("wings_fast"), 0.6f);
+            gull.Dive(strike + Vector3.up * StrikeHeight, () => arrived = true);
+            AudioOneShot.PlayAt(SameShoreAssets.I.Clip("wings_fast"), gull.transform.position, 0.85f, 0.5f, 25f);
             for (float k = 0; k < 2.5f && !arrived; k += Time.deltaTime)
             {
                 PlaceShadow(gull.transform.position, 0.7f);
+                ThreatHaptics(t.transform);
                 yield return null;
             }
             _ring.SetActive(false);

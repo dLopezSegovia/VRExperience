@@ -185,6 +185,7 @@ namespace SameShore.EditorTools
             av.flipperBL = FindPrefix(model.transform, "Hind_L.001");
             av.flipperBR = FindPrefix(model.transform, "Hind_R.001");
             av.head = FindPrefix(model.transform, "Head.002");
+            av.neck = FindPrefix(model.transform, "Head.003");
             if (av.flipperFL != null && av.flipperFR != null &&
                 av.transform.InverseTransformPoint(av.flipperFL.position).x > av.transform.InverseTransformPoint(av.flipperFR.position).x)
             {
