@@ -181,7 +181,24 @@ Originales a tamaño completo: `Logs/QA_Views/` y `Logs/Views/`; "antes": `Logs/
 
 ## 6. Builds
 
-BUILDS
+| Build | Ruta | Resultado |
+|---|---|---|
+| **PCVR** (Windows x64, Meta Horizon Link / Air Link, OpenXR, Direct3D 11, Single Pass Instanced) | `Builds/PCVR_QA_Final/SameShore.exe` | ✅ **Correcta**: 0 errores, 300 MB, 15,5 min. Arranque de 45 s sin visor: D3D11, 0 excepciones (detalle en el §4). |
+| **Quest 3 APK** (Android ARM64, IL2CPP, Vulkan, OpenXR, multiview, ASTC) | `Builds/Quest3_QA_Final/SameShore.apk` | ✅ **Correcta**: 0 errores, 134 MB, 15,3 min. El módulo Android, el SDK, el NDK y OpenJDK ya están instalados en 6000.6.4f1. |
+| Builds anteriores | `Builds/PCVR/` | Sin tocar. |
+
+**Probar con Link:** encender Meta Horizon Link (o Air Link) y ejecutar `Builds/PCVR_QA_Final/SameShore.exe`. El runtime
+OpenXR activo debe ser el de Meta: Meta Horizon Link → Ajustes → General → *OpenXR Runtime* → *Set Meta Horizon Link as
+active*.
+
+**Instalar la APK:** `adb install -r Builds/Quest3_QA_Final/SameShore.apk` (o con Meta Quest Developer Hub). Aparece en
+Biblioteca → Orígenes desconocidos.
+
+**Registros para la próxima sesión:** PC: `%USERPROFILE%\AppData\LocalLow\CSIM UPF\Same Shore\Player.log`. Quest:
+`adb logcat -s Unity`. Buscar `[SameShore][Perf]` (rendimiento) y `StereoWorldScale` (escala de la tortuga).
+
+Tras la APK, la plataforma activa del proyecto se ha devuelto a Windows. Para regenerar todo: `powershell -File
+Tools/QA/run_all.ps1 -Apk` (unos 90 min, sobre todo por la compilación de shaders).
 
 ---
 
