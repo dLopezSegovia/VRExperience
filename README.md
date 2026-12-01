@@ -11,6 +11,14 @@ peligros de la tortuga.
 - Dispositivo de referencia: **Meta Quest 3** (build Android, o PCVR con Meta Quest Link)
 - Escena principal: **`Assets/SameShore/Scenes/SameShore.unity`** (índice 0 en Build Settings)
 
+> **Correcciones tras las pruebas reales con Meta Quest 3 (30-11/01-12-2026, rama `feature/qa-quest3-fixes`,
+> punto de restauración `restore/pre-qa-quest3`):** interfaz rediseñada para VR, cuerpo en primera persona y cuello del
+> gigante, percepción de escala de la tortuga, contornos de interacción, agarre a distancia, modo de un solo mando,
+> indicador del cubo, linterna, bolsillo y validación de la foto, gaviota (orientación, sonido, captura), música de
+> tensión, orilla, humo, rendimiento y builds nuevas. Todo el detalle, las pruebas y lo pendiente de comprobar en el
+> visor: **[QA_CHANGES_REPORT.md](QA_CHANGES_REPORT.md)**. Algunas descripciones de más abajo (objetivos de la
+> tortuga, controles) corresponden a la versión anterior; la tabla de controles vigente está en ese informe.
+>
 > **Renovación visual y controles de Quest 3 (24-11-2026, rama `feature/visual-overhaul-quest3`):** modelos nuevos
 > (humano riggeado, tortuga carey, gaviota, tumbona, sombrilla, nevera, radio, pelota), guirnalda reubicada a ambos
 > lados del recorrido, nueva percepción de la luz de la tortuga, mezcla de sonido, arena seca/húmeda/guijarros,

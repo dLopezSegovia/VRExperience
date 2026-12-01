@@ -335,7 +335,8 @@ namespace SameShore
 
         static bool ArcClear(VRGrabbable g, Vector3 a, Vector3 c, Vector3 b, float r, Transform root)
         {
-            Vector3 prev = a;
+            // start just above where it rests (the table/cooler/sand under it is not an obstacle)
+            Vector3 prev = a + Vector3.up * (r + 0.02f);
             for (int i = 1; i <= 8; i++)
             {
                 Vector3 p = Bez(a, c, b, i / 8f);

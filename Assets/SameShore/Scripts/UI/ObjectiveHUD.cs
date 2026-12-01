@@ -15,7 +15,7 @@ namespace SameShore
     public class ObjectiveHUD : MonoBehaviour
     {
         const float Distance = 1.6f;
-        const float Width = 0.66f;
+        const float Width = 0.76f;
         const float RowH = 0.07f;
         const float HeaderH = 0.085f;
         const float FooterH = 0.045f;
@@ -114,13 +114,13 @@ namespace SameShore
                                      new Color(accent.r, accent.g, accent.b, 0.16f), 2);
             row.Icon = UIPanel.Shape("Icon", row.Root.transform, new Vector3(-Width * 0.5f + Pad + 0.018f, 0, -0.0005f), UIMesh.RoundedRect(Vector2.one * 0.032f, 0f, 1), Color.white, 4, _ring).GetComponent<MeshRenderer>();
             float labelX = -Width * 0.5f + Pad + 0.05f;
-            row.Label = _panel.AddText("", UITheme.FontFor(1.7f, Distance), Vector2.zero, new Vector2(Width - 2 * Pad - 0.05f - 0.13f, RowH), UITheme.Body, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
+            row.Label = _panel.AddText("", UITheme.FontFor(1.7f, Distance), Vector2.zero, new Vector2(Width - 2 * Pad - 0.05f - 0.2f, RowH), UITheme.Body, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
             row.Label.textWrappingMode = TextWrappingModes.NoWrap;
             row.Label.overflowMode = TextOverflowModes.Ellipsis;
             row.Label.transform.SetParent(row.Root.transform, false);
             row.Label.rectTransform.pivot = new Vector2(0f, 0.5f);
             row.Label.transform.localPosition = new Vector3(labelX, 0, -0.001f);
-            row.Progress = _panel.AddText("", UITheme.FontFor(1.4f, Distance), Vector2.zero, new Vector2(0.15f, RowH), UITheme.Muted, FontStyles.Normal, TextAlignmentOptions.MidlineRight);
+            row.Progress = _panel.AddText("", UITheme.FontFor(1.3f, Distance), Vector2.zero, new Vector2(0.19f, RowH), UITheme.Muted, FontStyles.Normal, TextAlignmentOptions.MidlineRight);
             row.Progress.textWrappingMode = TextWrappingModes.NoWrap;
             row.Progress.transform.SetParent(row.Root.transform, false);
             row.Progress.rectTransform.pivot = new Vector2(1f, 0.5f);

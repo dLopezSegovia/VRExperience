@@ -237,6 +237,8 @@ namespace SameShore
             if (border)
                 panel._border = Shape("Border", go.transform, new Vector3(0, 0, 0.003f), UIMesh.RoundedRect(size + Vector2.one * 0.012f, r + 0.006f), UITheme.Border, 0);
             panel._bg = Shape("Background", go.transform, new Vector3(0, 0, 0.002f), UIMesh.RoundedRect(size, r), background ?? UITheme.Panel, 1);
+            // the background writes depth: world text further away (labels, signs) can never draw over a panel
+            panel._bg.GetComponent<MeshRenderer>().sharedMaterial.SetFloat("_ZWrite", 1f);
             go.SetActive(false);
             return panel;
         }
@@ -417,14 +419,20 @@ namespace SameShore
             col.size = new Vector3(size.x, size.y, 0.02f);
             bool hasSub = !string.IsNullOrEmpty(sub);
             float y = hasSub ? size.y * 0.15f : 0f;
-            float labelSize = Mathf.Min(size.y * 0.34f / UITheme.LinePerUnit, 0.62f);
+            float labelSize = Mathf.Min(size.y * 0.4f / UITheme.LinePerUnit, 0.62f);
             _labelText = panel.AddText(label, labelSize, Vector2.zero, new Vector2(size.x * 0.92f, size.y * 0.5f), Color.white, FontStyles.Bold);
             _labelText.textWrappingMode = TextWrappingModes.NoWrap;
+            _labelText.enableAutoSizing = true;
+            _labelText.fontSizeMax = labelSize;
+            _labelText.fontSizeMin = labelSize * 0.6f;
             _labelText.transform.SetParent(transform, false);
             _labelText.transform.localPosition = new Vector3(0, y, -0.002f);
             if (hasSub)
             {
-                var s = panel.AddText(sub, labelSize * 0.62f, Vector2.zero, new Vector2(size.x * 0.92f, size.y * 0.4f), UITheme.Muted);
+                var s = panel.AddText(sub, labelSize * 0.68f, Vector2.zero, new Vector2(size.x * 0.92f, size.y * 0.4f), UITheme.Muted);
+                s.enableAutoSizing = true;
+                s.fontSizeMax = labelSize * 0.68f;
+                s.fontSizeMin = labelSize * 0.5f;
                 s.transform.SetParent(transform, false);
                 s.transform.localPosition = new Vector3(0, -size.y * 0.21f, -0.002f);
             }

@@ -63,7 +63,7 @@ namespace SameShore
         public string LostReason()
         {
             Vector3 p = transform.position;
-            if (p.y < MeshKit.GroundY(p) - 0.35f || p.y < -5f) return "under the sand";
+            if (p.y < -5f || UnderTerrain(p)) return "under the sand";
             if (_sea == null) { var s = GameObject.Find("SeaPoint"); if (s != null) _sea = s.transform; }
             if (_sea != null && p.z > _sea.position.z + 0.4f && p.y < waterLevel + 0.12f) return "in the sea";
             Transform head = PlayerRig.Head;
@@ -71,6 +71,18 @@ namespace SameShore
             float fromPlayer = head != null ? new Vector2(p.x - head.position.x, p.z - head.position.z).magnitude : 0f;
             if (fromHome > maxDistanceFromHome && fromPlayer > maxDistanceFromPlayer) return "too far away";
             return null;
+        }
+
+        /// <summary>
+        /// Physically under the sand: the terrain is right above it and there is no ground below. (Sampling a terrain
+        /// height is not enough here: the cove has overlapping terrain tiles, and the wrong tile made objects resting
+        /// on the sand look buried.)
+        /// </summary>
+        static bool UnderTerrain(Vector3 p)
+        {
+            if (!Physics.Raycast(p, Vector3.up, out RaycastHit up, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+            if (!(up.collider is TerrainCollider)) return false;
+            return !Physics.Raycast(p + Vector3.up * 0.05f, Vector3.down, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
         /// <summary>Immediate return (tests, tools).</summary>
@@ -91,8 +103,10 @@ namespace SameShore
             transform.SetPositionAndRotation(_home, _homeRot);
             rb.position = _home;
             rb.rotation = _homeRot;
-            rb.isKinematic = _kinematicAtHome;
-            if (!rb.isKinematic) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+            // parked: it waits exactly at its place (kinematic) until the player takes it again; a dynamic body put
+            // back on a slope (the beach ball) could otherwise roll off and be "lost" again in a loop
+            rb.isKinematic = true;
+            Parked = true;
             AudioOneShot.PlayAt(SameShoreAssets.I.Clip("pickup_rustle"), _home, 0.35f, 0.3f, 5f, 1.3f);
             for (float t = 0; t < 0.3f; t += Time.deltaTime)
             {
@@ -106,6 +120,17 @@ namespace SameShore
         }
 
         bool _kinematicAtHome;
+
+        /// <summary>Back at its place and held still until grabbed.</summary>
+        public bool Parked { get; private set; }
+
+        /// <summary>Called by VRGrabbable when grabbed: the object gets its normal physics back.</summary>
+        public void Unpark()
+        {
+            if (!Parked) return;
+            Parked = false;
+            _g.Body.isKinematic = _kinematicAtHome;
+        }
 
         void Start() => _kinematicAtHome = _g.Body.isKinematic;
     }

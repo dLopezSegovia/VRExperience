@@ -932,7 +932,7 @@ namespace SameShore
             _menu.AddButton("Turtle Experience", "Start in the nest", new Vector2(0.235f, -0.235f), new Vector2(0.45f, 0.15f),
                             () => Choose(ExperienceMode.TurtleOnly), XRInput.KeyId.Digit3);
             UIButton ctl = null;
-            ctl = _menu.AddButton(ControlsLabel(), null, new Vector2(0, -0.385f), new Vector2(0.92f, 0.085f), () => { CycleControls(); ctl.SetLabel(ControlsLabel()); });
+            ctl = _menu.AddButton(ControlsLabel(), null, new Vector2(0, -0.39f), new Vector2(0.92f, 0.095f), () => { CycleControls(); ctl.SetLabel(ControlsLabel()); });
             _menu.AddText(DesktopTestingMode.Active ? "Desktop testing: click a button with the mouse (or press 1 / 2 / 3)"
                                                     : "Point with a controller and pull the trigger (or press A / X)", UITheme.FontFor(1.15f, MenuDist),
                           new Vector2(0, -0.495f), new Vector2(1.3f, 0.05f), UITheme.Muted);

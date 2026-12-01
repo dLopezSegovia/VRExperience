@@ -373,7 +373,7 @@ namespace SameShore
             BeachLog.I?.Record("the giant's phone flash dazzled the hatchling", turtle.transform.position);
             for (float t = 0; t < 2.6f; t += Time.deltaTime)
             {
-                if (ScreenFader.Instance != null) GlarePeak = Mathf.Max(GlarePeak, ScreenFader.Instance.Alpha);
+                if (ScreenFader.Instance != null) GlarePeak = Mathf.Max(GlarePeak, Mathf.Max(ScreenFader.Instance.Alpha, ScreenFader.Instance.FlashAlpha));
                 yield return null;
             }
             Say("It wasn't a monster.\nIt was the human... it was you, taking the perfect photo.", 7f);

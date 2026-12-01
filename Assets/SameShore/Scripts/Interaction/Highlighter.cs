@@ -137,6 +137,8 @@ namespace SameShore
             {
                 var src = mf.GetComponent<MeshRenderer>();
                 if (src == null || !src.enabled || mf.sharedMesh == null) continue;
+                // a statically batched renderer reports the scene's COMBINED mesh: outlining it would outline the batch
+                if (src.isPartOfStaticBatch) continue;
                 if (mf.gameObject.name.StartsWith("~Outline")) continue;
                 var go = new GameObject("~Outline");
                 go.layer = mf.gameObject.layer;

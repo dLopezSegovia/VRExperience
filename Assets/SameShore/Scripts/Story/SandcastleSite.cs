@@ -132,11 +132,23 @@ namespace SameShore
             }
         }
 
+        BeachShovel _shovel;
+        BeachShovel FindShovel() => _shovel != null ? _shovel : (_shovel = FindFirstObjectByType<BeachShovel>());
+
         Transform NextSlot() => towerSlots[Mathf.Clamp(Towers, 0, towerSlots.Length - 1)];
 
         void Update()
         {
             if (pail == null || Finished) return;
+            // QA: the marks on the sand (plot / dig spot) only show when they matter, no permanent circles
+            if (hideWhenFinished != null && hideWhenFinished.Length >= 2)
+            {
+                var sh = FindShovel();
+                bool digging = sh != null && sh.GetComponent<VRGrabbable>().IsHeld && !sh.Loaded && !pail.Full;
+                bool placing = pail.Full && pail.Grab.IsHeld;
+                if (hideWhenFinished[0] != null && hideWhenFinished[0].activeSelf != placing) hideWhenFinished[0].SetActive(placing);
+                if (hideWhenFinished[1] != null && hideWhenFinished[1].activeSelf != digging) hideWhenFinished[1].SetActive(digging);
+            }
             Vector3 pp = pail.transform.position;
             bool onPlot = new Vector2(pp.x - plot.position.x, pp.z - plot.position.z).magnitude < plotRadius;
             bool onSand = pp.y - MeshKit.GroundY(pp) < 0.32f;

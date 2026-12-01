@@ -6,6 +6,7 @@ Shader "SameShore/UIOverlay"
         _MainTex ("Texture", 2D) = "white" {}
         _Color ("Color", Color) = (1,1,1,1)
         [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("ZTest", Float) = 8
+        [Enum(Off, 0, On, 1)] _ZWrite ("ZWrite", Float) = 0
     }
     SubShader
     {
@@ -13,7 +14,7 @@ Shader "SameShore/UIOverlay"
         Pass
         {
             Tags { "LightMode"="SRPDefaultUnlit" }
-            Cull Off ZWrite Off ZTest [_ZTest]
+            Cull Off ZWrite [_ZWrite] ZTest [_ZTest]
             Blend SrcAlpha OneMinusSrcAlpha
 
             HLSLPROGRAM
@@ -27,6 +28,7 @@ Shader "SameShore/UIOverlay"
                 float4 _MainTex_ST;
                 half4 _Color;
                 float _ZTest;
+                float _ZWrite;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; half4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };

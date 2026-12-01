@@ -84,6 +84,8 @@ namespace SameShore
         {
             Holder = h;
             WasEverGrabbed = true;
+            var rec = GetComponent<RecoverableItem>();
+            if (rec != null) rec.Unpark();
             _wasKinematic = Body.isKinematic;
             Body.isKinematic = true;
             Body.interpolation = RigidbodyInterpolation.None;

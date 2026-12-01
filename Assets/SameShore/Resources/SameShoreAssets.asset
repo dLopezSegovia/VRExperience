@@ -95,6 +95,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 531bebbf4d1550d49b96b85d01d82bbf, type: 3}
   - {fileID: 8300000, guid: b360338d2dfa64f40951cf5a8e4267c5, type: 3}
   - {fileID: 8300000, guid: c178364a89c681642aef32f2977a1a0d, type: 3}
+  - {fileID: 8300000, guid: 942588d0cc301a049953737947d7c594, type: 3}
   - {fileID: 8300000, guid: de33d4fc4760eeb46951317d773159c9, type: 3}
   - {fileID: 8300000, guid: a91246a142c4a0246af30d62da310dc5, type: 3}
   - {fileID: 8300000, guid: f3e7ca3dd6f179245b7fa38a34bf5383, type: 3}
@@ -105,6 +106,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 742fd4353ab90fd4b8e53d63deda22df, type: 3}
   - {fileID: 8300000, guid: a4f014fe9b91d394ca213cfa56f39638, type: 3}
   - {fileID: 8300000, guid: 8cc336d346d41d74dbf6a6cdd6cbc818, type: 3}
+  - {fileID: 8300000, guid: f0a50b124b41229448b356f57de8fe71, type: 3}
   - {fileID: 8300000, guid: 8a0553f35a8ce184cb28acdb6afa954b, type: 3}
   - {fileID: 8300000, guid: 23183d6221bfc994a80b08eccf66c555, type: 3}
   - {fileID: 8300000, guid: 4024b007f3a4bbe4cbb8c4e6bbf7da10, type: 3}
@@ -118,6 +120,9 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 208b14e5db39d1f42a65f3ba14c94e4d, type: 3}
   - {fileID: 8300000, guid: ef2dc217258fa544691e5585a7b117f7, type: 3}
   - {fileID: 8300000, guid: dd3339228216a8f4f884c1827462d0cc, type: 3}
+  - {fileID: 8300000, guid: b4688f9b03162c848a6422e982c733a1, type: 3}
+  - {fileID: 8300000, guid: 57340eee0ca2fd140a64fe2af7970383, type: 3}
+  - {fileID: 8300000, guid: 2a055a2d346ca1945b2a97031bc4ab04, type: 3}
   - {fileID: 8300000, guid: f4b642eeb44c89d498e1122e155223f8, type: 3}
   - {fileID: 8300000, guid: 194004181658efb42bb13e5e9ed7f625, type: 3}
   - {fileID: 8300000, guid: 534ce72fd2fff6246bb010a0ffc7b83e, type: 3}
@@ -132,3 +137,6 @@ MonoBehaviour:
   cable: {fileID: 2100000, guid: 102838df29f4bc342b250d0854ba032d, type: 2}
   fireworkParticle: {fileID: 2100000, guid: 6db4cadc77efcc0439b0c7f68c15de74, type: 2}
   sandCastle: {fileID: 2100000, guid: 0b275d3adb0275740b1423105c2fcd80, type: 2}
+  outline: {fileID: 2100000, guid: d38ac0b331117a745b29b15aa6683b09, type: 2}
+  smoke: {fileID: 2100000, guid: a2312461435d0ff49bbd4e2257b9264a, type: 2}
+  smokeTexture: {fileID: 2800000, guid: c0e56b9f39d44cd4ab830e988311e0e4, type: 3}

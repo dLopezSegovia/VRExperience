@@ -75,6 +75,8 @@ namespace SameShore
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             float side = ControlScheme.OneHand && ControlScheme.MainHand == Hand.Left ? -1f : 1f;
             pos = hips + right * (0.2f * side) + fwd * 0.07f - Vector3.up * 0.04f;
+            // Desktop Testing (no hands, the mouse look cannot reach the hip): a "pocket" in front of the chest
+            if (DesktopTestingMode.Active && head != null) pos = head.position + fwd * 0.38f + right * 0.12f - Vector3.up * 0.5f;
             // upright in the pocket, screen facing the thigh, top up: a natural grab from above
             rot = Quaternion.LookRotation(right * side, Vector3.up) * Quaternion.Euler(0f, 0f, 0f);
         }

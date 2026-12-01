@@ -40,7 +40,7 @@ namespace SameShore
         public Seagull Gull => gull;
         /// <summary>An attack is in progress (the score's danger layer follows it).</summary>
         public bool Running => _run != null;
-        public TurtleScore score;
+        [System.NonSerialized] public TurtleScore score;
 
         GameObject _shadow, _ring;
         Coroutine _run;

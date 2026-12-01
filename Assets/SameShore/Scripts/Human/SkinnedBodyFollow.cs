@@ -121,15 +121,26 @@ namespace SameShore
                 Vector3 endScale = ch.c.copyScale ? ch.c.pivot.localScale : Vector3.one;
                 if (ch.arm && cam != null)
                 {
-                    // first person: a forearm right in front of the eyes (bottle at the mouth) would fill the view
-                    float dist = Mathf.Min((ch.b.bone.position - cam.position).magnitude, (target - cam.position).magnitude);
+                    // first person: an arm passing right in front of the eyes (phone or bottle at the face, the shoulder
+                    // when looking down to the side) would fill the view: the whole arm is hidden from the shoulder while
+                    // any of it is that close (the controller's hand model is still drawn). Collapsing only the forearm
+                    // left torn-looking flaps of skin.
+                    Vector3 c = cam.position;
+                    float dist = Mathf.Min(SegDist(c, ch.a.bone.position, ch.b.bone.position), SegDist(c, ch.b.bone.position, target));
                     if (!ch.hidden && dist < hideArmNearCamera) ch.hidden = true;
                     else if (ch.hidden && dist > hideArmNearCamera + 0.05f) ch.hidden = false;
-                    ch.b.bone.localScale = ch.hidden ? Vector3.one * 0.001f : Vector3.one;
+                    ch.a.bone.localScale = ch.hidden ? Vector3.one * 0.001f : Vector3.one;
                 }
                 if (ch.c.copyScale) ch.c.bone.localScale = endScale;
             }
             if (hideBone != null) hideBone.localScale = Vector3.one * 0.001f;
+        }
+
+        static float SegDist(Vector3 p, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a;
+            float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
+            return (p - (a + ab * t)).magnitude;
         }
 
         /// <summary>Bone pose from the solver pivot (keeps the twist), turned so it points exactly along 'dir'.</summary>

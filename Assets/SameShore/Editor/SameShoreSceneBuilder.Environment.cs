@@ -293,7 +293,7 @@ namespace SameShore.EditorTools
             var ls = _env.Find("LightString");
             if (ls != null)
                 foreach (Transform c in ls)
-                    if (c.name.StartsWith("LightPost") || c.name == "Lashing" || c.name == "PoleCap") Static(c, false);
+                    if (c.name == "Lashing" || c.name == "PoleCap") Static(c, false);   // (QA: the posts themselves stay unbatched: they get the hook outline)
             foreach (var r in _env.GetComponentsInChildren<Renderer>(true))
             {
                 string n = r.gameObject.name;

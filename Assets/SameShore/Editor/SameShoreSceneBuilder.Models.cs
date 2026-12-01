@@ -249,7 +249,7 @@ namespace SameShore.EditorTools
             follow.restForward = Vector3.forward;
             // root bone at its pivot, the rest attached to their parents + IK chains on the rig's own lengths (no neck gap)
             follow.followPositions = false;
-            if (firstPerson) { follow.hideBone = B("Head"); follow.hideArmNearCamera = 0.17f; }
+            if (firstPerson) { follow.hideBone = B("Head"); follow.hideArmNearCamera = 0.2f; SlimFirstPersonTorso(model, B("Hips"), B("Head")); }
             float Len(string a, string b) => (B(b).position - B(a).position).magnitude;
             lengths = new Dictionary<string, float>
             {
@@ -271,6 +271,57 @@ namespace SameShore.EditorTools
             }
             EditorUtility.SetDirty(follow);
             return pivots;
+        }
+
+        /// <summary>
+        /// QA (the chest/belly filled the view when looking down): the PLAYER's own body gets a slimmer torso (a copy
+        /// of the mesh: the giant seen by the hatchling keeps the full model). Vertices skinned mostly to the torso
+        /// bone, between the waist and the shoulders, are pulled towards the spine line: depth x0.5, width x0.8,
+        /// blended in above the waist and out at the neck, so there are no seams; arms, legs and pelvis are untouched.
+        /// </summary>
+        static void SlimFirstPersonTorso(GameObject model, Transform hips, Transform head)
+        {
+            foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                var src = smr.sharedMesh;
+                if (src == null) continue;
+                var bones = smr.bones;
+                int hi = System.Array.IndexOf(bones, hips);
+                if (hi < 0) continue;
+                var m = Object.Instantiate(src);
+                m.name = src.name + "_FirstPerson";
+                var v = m.vertices;
+                var bw = m.boneWeights;
+                // bind space of the mesh = the renderer's space at rest
+                Vector3 hipL = smr.transform.InverseTransformPoint(hips.position), neckL = smr.transform.InverseTransformPoint(head.position);
+                Vector3 fwdL = smr.transform.InverseTransformDirection(model.transform.forward).normalized;
+                Vector3 upL = (neckL - hipL).normalized;
+                Vector3 sideL = Vector3.Cross(upL, fwdL).normalized;
+                float len = (neckL - hipL).magnitude;
+                int moved = 0;
+                for (int i = 0; i < v.Length; i++)
+                {
+                    float w = 0f;
+                    var b = bw[i];
+                    if (b.boneIndex0 == hi) w += b.weight0; if (b.boneIndex1 == hi) w += b.weight1;
+                    if (b.boneIndex2 == hi) w += b.weight2; if (b.boneIndex3 == hi) w += b.weight3;
+                    if (w < 0.5f) continue;
+                    Vector3 rel = v[i] - hipL;
+                    float h = Vector3.Dot(rel, upL) / len;                    // 0 hips .. 1 neck
+                    float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.22f, 0.4f, h)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.88f, 1f, h)));
+                    k *= Mathf.InverseLerp(0.5f, 0.85f, w);
+                    if (k <= 0f) continue;
+                    float f = Vector3.Dot(rel, fwdL), sd = Vector3.Dot(rel, sideL);
+                    float nf = f * Mathf.Lerp(1f, f > 0f ? 0.5f : 0.8f, k);    // the belly/chest more than the back
+                    float ns = sd * Mathf.Lerp(1f, 0.8f, k);
+                    v[i] += fwdL * (nf - f) + sideL * (ns - sd);
+                    moved++;
+                }
+                m.vertices = v;
+                m.RecalculateBounds();
+                smr.sharedMesh = SaveMesh("HumanFirstPerson_" + src.name, m);
+                Debug.Log($"[SameShore] first-person torso slimmed: {moved} vertices on {src.name}");
+            }
         }
 
         // ================================================================== beach kit

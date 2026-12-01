@@ -52,12 +52,15 @@ namespace SameShore
         void Build()
         {
             _panel = UIPanel.Create("ControlsHint", new Vector2(0.62f, 0.46f), Distance, UITheme.PanelSoft);
-            _panel.Follow.yawOffset = 26f;
-            _panel.Follow.heightOffset = -0.34f;
+            _panel.Follow.yawOffset = 35f;
+            _panel.Follow.heightOffset = -0.12f;
             _panel.Follow.followAngle = 34f;
             _title = _panel.AddText("CONTROLS", UITheme.FontFor(1.4f, Distance), new Vector2(0, 0.185f), new Vector2(0.56f, 0.05f), UITheme.Accent, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
-            _title.characterSpacing = 6f;
+            _title.characterSpacing = 4f;
             _title.textWrappingMode = TextWrappingModes.NoWrap;
+            _title.enableAutoSizing = true;
+            _title.fontSizeMax = UITheme.FontFor(1.4f, Distance);
+            _title.fontSizeMin = UITheme.FontFor(1.0f, Distance);
             _panel.AddRule(new Vector2(0, 0.155f), 0.56f, new Color(1, 1, 1, 0.16f), 0.003f);
             _body = _panel.AddText("", UITheme.FontFor(1.55f, Distance), new Vector2(0, -0.035f), new Vector2(0.56f, 0.36f), UITheme.Body, FontStyles.Normal, TextAlignmentOptions.TopLeft);
             _body.lineSpacing = 10f;

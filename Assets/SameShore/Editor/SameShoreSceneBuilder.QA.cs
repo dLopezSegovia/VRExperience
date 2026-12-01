@@ -61,8 +61,9 @@ namespace SameShore.EditorTools
             var glowTex = SavePng("HorizonGlow", HorizonGlowTexture(), true, true);
             var gm = SaveMat("HorizonGlow", Shader.Find("SameShore/SkyBillboard"));
             gm.SetTexture("_MainTex", glowTex);
-            gm.SetColor("_Color", new Color(0.32f, 0.42f, 0.62f, 1f));
-            var glow = Prim(PrimitiveType.Quad, "HorizonGlow", root, new Vector3(cx + 1f, WaterLevel + 9f, zs + 150f), new Vector3(240f, 26f, 1f), gm, false);
+            gm.SetColor("_Color", new Color(0.55f, 0.68f, 0.95f, 1f));
+            // close enough not to vanish in the hatchling's night fog (density 0.03), wide enough to fill the horizon
+            var glow = Prim(PrimitiveType.Quad, "HorizonGlow", root, new Vector3(cx + 1f, WaterLevel + 2.6f, zs + 34f), new Vector3(70f, 8f, 1f), gm, false);
             glow.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
             glow.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             var night = Child(root, "HorizonGlowNight");

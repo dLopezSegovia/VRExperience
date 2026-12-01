@@ -586,7 +586,7 @@ namespace SameShore.Tests
             {
                 while (measuring)
                 {
-                    if (GM.Current == GameState.Hatchling) peak = Mathf.Max(peak, ScreenFader.Instance.Alpha);
+                    if (GM.Current == GameState.Hatchling) peak = Mathf.Max(peak, Mathf.Max(ScreenFader.Instance.Alpha, ScreenFader.Instance.FlashAlpha));
                     yield return null;
                 }
             }
