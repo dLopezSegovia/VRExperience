@@ -103,6 +103,9 @@ namespace SameShore.Tests
             {
                 var avatar = F<HumanAvatar>();
                 var follow = avatar.GetComponentInChildren<SkinnedBodyFollow>();
+                var body = avatar.GetComponentInChildren<SkinnedMeshRenderer>();
+                T.Check($"The first-person body is drawn ({(body != null && body.sharedMesh != null ? body.sharedMesh.vertexCount : 0)} vertices, renderer {(body != null && body.enabled)})",
+                        body != null && body.enabled && body.sharedMesh != null && body.sharedMesh.vertexCount > 1000);
                 Transform B(string n) => follow.GetComponentsInChildren<Transform>().First(x => x.name == n);
                 float upper0 = (B("Forearm.L").position - B("UpperArm.L").position).magnitude;
                 yield return AimAt(PlayerRig.Head.position + PlayerRig.FlatForward * 0.5f - Vector3.up * 1.2f);

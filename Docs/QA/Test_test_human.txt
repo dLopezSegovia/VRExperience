@@ -1,0 +1,7 @@
+PASS  GameManager starts in Intro (menu)
+PASS  Start menu is visible
+PASS  Every activity can be skipped from the pause menu (11 skips)
+PASS  Human-only ending panel offers to continue as the hatchling
+PASS  Skipped steps still leave their trace: Cans: 0 in the bin, 3 left on the sand. | A sandcastle, and the hole dug for it (100% deep). | A plastic bag, carried by the wind to the wet sand. | 9 fireworks over the sea. | A string of lights across 6 spans, still on. | Music playing, volume 2. | A photo, with flash. | 
+PASS  Continues into the hatchling's act with the same beach
+ALL CHECKS PASSED (6)

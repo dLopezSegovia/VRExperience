@@ -124,7 +124,38 @@ Los tirones de 50–550 ms que aparecen en el Editor coinciden con cargas de esc
 
 ## 4. Pruebas realizadas
 
-RESULTADOS_PRUEBAS
+Todas las pruebas se ejecutan en Unity 6000.6.4f1 en modo batch, sin visor, con entrada simulada (Desktop Testing:
+teclado y ratón sobre los mismos `VRGrabbable`, `PokeButton` y `VRHand`). Informes: `Docs/QA/Test_test_*.txt`;
+resumen de la última ejecución: `Logs/QA_RunAll.txt`.
+
+| Ejecución | Qué cubre | Resultado |
+|---|---|---|
+| Constructor + validador | Escena regenerada, sin scripts perdidos ni referencias nulas | **VALIDATION OK** |
+| `qa` (nuevo, `Tests/QATests.cs`) | Todo lo de este informe que se puede medir: UI (distancia, alabeo, tamaño de letra mínimo en menú, objetivos, pistas, final), modos de mando, ajuste estéreo, cuerpo (pecho detrás de los ojos, brazos sin estirarse, el cuerpo se dibuja), contorno del objeto del objetivo (≤ 4 a la vez), agarre a distancia, destellos superpuestos que dejan el fundido en negro, recuperación de objetos (pelota en el mar), cubo (3 paladas exactas, indicador), linterna (botón, agitado y *cooldown*), bolsillo (en reposo, al caminar, al soltar), foto inválida y válida, "REACH THE SHORE", música, cuello de la tortuga, orientación de la gaviota, ausencia de velo blanco en el ataque, cuello del gigante, plástico, humo, alivio, captura, pantalla final y asignaciones de memoria | **47/47** |
+| `late` (existente, adaptado) | Linterna, nido, paseo nocturno, foto, Acto II completo hasta la pantalla final | **49/49** |
+| `turtle` (existente, adaptado) | Experiencia de la tortuga con la playa por defecto: cámara a 7,4–7,8 cm, límites, gaviotas, luces, música, hoyo, bolsa, gigante y flash, final, menú | **36/36** |
+| `human` (existente) | Todas las actividades saltables dejando su rastro, continuidad al Acto II | **6/6** |
+| **Total** | | **138/138** |
+
+Cambios en las pruebas antiguas (solo donde el comportamiento ha cambiado a propósito): el HUD ya no es un *Canvas*; el
+título es "REACH THE SHORE"; la foto exige disparo explícito; la bolsa se traga; el final incluye el alivio; el
+deslumbramiento se mide sobre la capa de destello (antes sobre el fundido).
+
+**Arranque de la build PCVR** (`Builds/PCVR_QA_Final/SameShore.exe`, sin visor conectado, 45 s): arranca en
+**Direct3D 11.0**, OpenXR informa de que no hay runtime ni visor (`XR_ERROR_INITIALIZATION_FAILED`, lo esperable), el
+menú funciona en la ventana espejo, **0 excepciones** en `Player.log` y el proceso sigue vivo.
+
+**Rendimiento en el Editor** (no representativo del visor, sirve para la basura de memoria y los picos): media de ~0,9 ms
+de CPU por fotograma en la escena, **1,6 KB/fotograma** de memoria asignada de media durante todo el recorrido
+(humano y tortuga). Los picos de 50–550 ms coinciden con cargas de escena y compilación de shaders del Editor.
+
+**Iteraciones a partir de las capturas** (problemas detectados en las propias capturas y corregidos antes de la build
+final): botones del menú con etiquetas solapadas; tarjeta de controles encima de la pista; letreros del mundo que se
+dibujaban sobre los paneles; progreso del HUD pegado al texto; tripa y pecho en primera persona todavía grandes; el
+hombro y el brazo tapando la cámara al hacer la foto; el anillo del castillo todavía visible; resplandor del horizonte
+demasiado tenue; la pelota recuperada volvía a rodar (ahora queda aparcada hasta que se coge); y el cuerpo en primera
+persona desaparecía al regenerar la escena (la malla se sobrescribía comprimida; ahora se crea de nuevo y hay una
+prueba que lo vigila).
 
 ---
 
@@ -132,7 +163,19 @@ RESULTADOS_PRUEBAS
 
 `Docs/QA/` (generadas con `Tools/QA/make_sheets.py`; "antes" = la build probada con el visor, "después" = esta versión):
 
-CAPTURAS
+| Comparación | Archivo |
+|---|---|
+| Salida del nido: un solo objetivo, nueva UI, rastros | `Docs/QA/cmp_nest.jpg` |
+| Las luces desde 8 cm | `Docs/QA/cmp_lights.jpg` |
+| Latas y hoyo | `Docs/QA/cmp_hole.jpg` |
+| La "medusa": contorno y dolor | `Docs/QA/cmp_bag.jpg` |
+| El gigante desde 8 cm (cuello) | `Docs/QA/cmp_giant.jpg` |
+| La foto | `Docs/QA/cmp_phone.jpg` |
+| Pantalla final | `Docs/QA/cmp_end.jpg` |
+| Las 16 vistas QA (las dos perspectivas: menú, UI, cuerpo, contorno, indicador del cubo, linterna, foto, tortuga hacia el mar, mirando abajo, gaviota, gigante, plástico, alivio, final) | `Docs/QA/qa_views_contact.jpg` |
+| Vistas de la historia completa | `Docs/QA/story_views_contact.jpg` |
+
+Originales a tamaño completo: `Logs/QA_Views/` y `Logs/Views/`; "antes": `Logs/Overhaul/views_late/`.
 
 ---
 
@@ -181,4 +224,23 @@ El modo de mando se elige en el menú principal y en la pausa ("Controls: Automa
 
 ## 9. Archivos
 
-ARCHIVOS
+**Nuevos:** `Scripts/Core/ControlScheme.cs`, `StereoWorldScale.cs`, `PerfMonitor.cs` · `Scripts/Interaction/Highlighter.cs`,
+`RecoverableItem.cs` · `Scripts/Story/PailGauge.cs`, `PhonePocket.cs` · `Scripts/Turtle/HurtFeedback.cs`, `TurtleScore.cs` ·
+`Shaders/Outline.shader` · `Editor/QABuild.cs`, `QAProbe.cs`, `SameShoreSceneBuilder.QA.cs` · `Tests/QATests.cs` ·
+`Tools/Audio/synth_audio_qa.py`, `Tools/QA/run_all.ps1`, `Tools/QA/make_sheets.py` · audio nuevo:
+`turtle_tension_base_loop.wav`, `turtle_tension_danger_loop.wav`, `turtle_relief.wav`, `gull_wingbeat_loop.wav`,
+`pain_groan.wav`.
+
+**Modificados:** `Scripts/UI/VRUI.cs` (reescrito), `ObjectiveHUD.cs` (reescrito), `ControlsHint.cs` (reescrito),
+`ObjectiveMarker.cs` · `Scripts/Core/ExperienceDirector.cs`, `ObjectiveTracker.cs`, `ScreenFader.cs`, `XRInput.cs`,
+`SameShoreAssets.cs` · `Scripts/Human/HumanAvatar.cs`, `SkinnedBodyFollow.cs` · `Scripts/Interaction/VRHand.cs`,
+`VRGrabbable.cs`, `VRGrab.cs`, `FlashlightUse.cs` · `Scripts/Story/PhoneCamera.cs`, `SandcastleSite.cs`, `TurtleStory.cs`,
+`GullEncounters.cs`, `LightGarland.cs`, `FireworksShow.cs`, `CanTossGame.cs`, `HumanPuppet.cs` ·
+`Scripts/Environment/Seagull.cs` · `Scripts/Turtle/HatchlingAvatar.cs`, `TurtleVitality.cs` · `Shaders/UIOverlay.shader` ·
+`Editor/SameShoreSceneBuilder*.cs`, `ProceduralArt.cs` · `Tests/StoryTests.cs`, `SmokeTestRunner.cs`, `TestInput.cs` ·
+scripts del equipo (cambios mínimos y comentados): `Assets/Scripts/PlayerPhaseSwitcher.cs` (tolerancia vertical),
+`SmoothLocomotion.cs` (sticks según el modo de mando) · ajustes: `Assets/Settings/PC_RPAsset.asset`, `Assets/XR/*`,
+`ProjectSettings/ProjectSettings.asset` · escena y recursos generados (`Assets/SameShore/Scenes`, `Generated`,
+`Resources`) · `README.md` (enlace a este informe).
+
+**Historial:** `git log restore/pre-qa-quest3..feature/qa-quest3-fixes`.

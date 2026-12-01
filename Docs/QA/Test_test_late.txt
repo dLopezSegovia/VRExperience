@@ -1,0 +1,50 @@
+PASS  GameManager starts in Intro (menu)
+PASS  Start menu is visible
+PASS  Skipped to the flashlight scene
+PASS  E picks up the flashlight
+PASS  Flashlight on and pointing where you look (alignment 1,00)
+PASS  Baby turtles emerge at the nest
+PASS  The night walk is being recorded (51 samples)
+PASS  No automatic photo: nothing is taken before the player presses the shutter
+PASS  E picks up the phone
+PASS  Photo of the turtle taken with flash (verdict 'valid'); pose stored (feet (4.95, 0.90, 16.88))
+PASS  Act II: the hatchling (Hatchling state)
+PASS  Camera at the hatchling's eyes: 9,7 cm over the sand, 0,0 cm from the eye point, scale 0,05
+PASS  Own head not drawn over the camera, front flippers visible below (eyes 7,7 cm ahead of the body centre)
+PASS  While crawling the camera stays at the eyes (7,8-10,2 cm over the sand, max 0,0 cm off)
+PASS  One goal: REACH THE SHORE (2 steps, no 'hole' objective)
+PASS  The missed can is exactly where it fell (0,000 m)
+PASS  The missed can is exactly where it fell (0,000 m)
+PASS  The missed can is exactly where it fell (0,000 m)
+PASS  The hole is still open for the hatchling
+PASS  The light string is still on
+PASS  The speaker is silent in the nest (waits for its trigger): volume 0,00
+PASS  The giant (the human) replays the night
+PASS  The real flashlight and phone are with the giant (hidden)
+PASS  W crawls (moved 0,56 m in 3 s)
+PASS  D turns the body slowly (25 deg in 1 s)
+PASS  Natural limits: sideways it stops at the berms (1,7 m left, 3,4 m right; 20 hidden limits active)
+PASS  First gull: a real attack pass (1 attack, dodged), not lethal
+PASS  The light string pulls her off course (0,0 s)
+PASS  Under a bulb: dazzled 1,00, slowed x0,55, strength 100 % -> 67 %
+PASS  Light damage is capped (strength 50 % >= 50%), never lethal
+PASS  Away from the bulbs the glare fades (dazzle 0,00, speed x1,00)
+PASS  Crossing the camp trigger starts the music
+PASS  Near the speaker it dominates the mix (volume 1,00, low-pass 3400 Hz, waves x0,40)
+PASS  Leaving the camp: the music recedes (1,00 -> 0,65) and the waves return (x0,64)
+PASS  Around the castle and the hole she keeps a normal pace (0,19 m/s)
+PASS  She slides into the hole the human dug
+PASS  ...and climbs out (not trapped): 0,90 m from its centre
+PASS  Second gull attack resolved (2 attacks in total, 0 hits) - never lethal
+PASS  Hungry... the jellyfish is a plastic bag (bite)
+PASS  Discomfort: swallowed (bag gone True), red pain tint 0,83, slowed (0,45), not dead
+PASS  The giant bends down and takes THE photo: moderate glare (1 flash, veil peak 0,55 < 0.7, no white-out)
+PASS  The giant stands where the human stood for the photo (0,00 m)
+PASS  Almost there...
+PASS  Reached the water -> ending
+PASS  Ending: relief at the water first (True), then the gull carries her off (3,0 m up), the veil always black (True)
+PASS  She reached the sea with strength 100 % (lights and gulls weaken, never kill)
+PASS  End screen: SAME SHORE (SAME SHORE)
+PASS  The final death happened only at the goal (the gulls never caught her before)
+PASS  Back to the main menu
+ALL CHECKS PASSED (49)

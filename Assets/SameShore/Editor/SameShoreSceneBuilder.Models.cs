@@ -319,7 +319,13 @@ namespace SameShore.EditorTools
                 }
                 m.vertices = v;
                 m.RecalculateBounds();
-                smr.sharedMesh = SaveMesh("HumanFirstPerson_" + src.name, m);
+                // a fresh, uncompressed asset every build (overwriting a compressed skinned mesh in place lost its data)
+                MeshUtility.SetMeshCompression(m, ModelImporterMeshCompression.Off);
+                string path = $"{Gen}/Meshes/HumanFirstPerson_{src.name}.asset";
+                AssetDatabase.DeleteAsset(path);
+                EnsureFolder(Gen + "/Meshes");
+                AssetDatabase.CreateAsset(m, path);
+                smr.sharedMesh = m;
                 Debug.Log($"[SameShore] first-person torso slimmed: {moved} vertices on {src.name}");
             }
         }
