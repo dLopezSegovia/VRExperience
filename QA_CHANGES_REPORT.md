@@ -3,6 +3,7 @@
 - **Rama:** `feature/qa-quest3-fixes`. Sale de `feature/visual-overhaul-quest3`, cuyo trabajo se conserva entero.
 - **Punto de restauración previo:** el tag **`restore/pre-qa-quest3`**. `git checkout restore/pre-qa-quest3` devuelve el proyecto exactamente al estado probado con el visor.
 - **Builds nuevas:** `Builds/PCVR_QA_Final/SameShore.exe` y `Builds/Quest3_QA_Final/SameShore.apk` (estado en el §6). Las builds anteriores (`Builds/PCVR`) no se han tocado.
+- **Actualización «Skip Objective» (§0):** misma rama, punto de restauración **`restore/pre-skip-objective`**. Builds previstas en `Builds/PCVR_Skip/` y `Builds/Quest3_Skip/` (pendientes, ver §0.6); las de `PCVR_QA_Final` y `Quest3_QA_Final` se conservan.
 
 La escena sigue generándose desde código, como en el resto del proyecto: menú `Same Shore → Build Scene`. Todos los cambios están en los scripts y en el constructor, no en ediciones manuales de la escena. `Tools/QA/run_all.ps1` reconstruye la escena, pasa todas las pruebas automáticas y genera la build PCVR. Con `-Apk` genera además la APK.
 
@@ -13,6 +14,106 @@ La escena sigue generándose desde código, como en el resto del proyecto: menú
 | ✅ **Verificado** | Implementado y comprobado con pruebas automáticas en Play Mode y/o con capturas. |
 | 🟡 **Implementado** | Implementado y probado en lo que el Editor permite medir, pero su efecto real depende del visor (sensación, confort, legibilidad a través de las lentes, rendimiento a 90 Hz). |
 | 🔍 **Visor** | Necesita validación física con las Quest 3 (lista completa en el §8). |
+
+---
+
+## 0. Actualización previa a la próxima prueba: «Skip Objective»
+
+Añadido sobre la versión anterior sin quitar nada: todas las actividades, objetivos, interacciones, mecánicas y cambios
+de QA anteriores siguen igual (aún no se han probado en el visor). Punto de restauración justo antes de esta función:
+el tag **`restore/pre-skip-objective`**.
+
+### 0.1 Qué hace
+
+| Aspecto | Comportamiento |
+|---|---|
+| **Dónde está** | Una píldora discreta «» Skip Objective» en el pie del panel de objetivos (el panel de la izquierda), con el mismo estilo que el resto de la UI. Solo aparece cuando el objetivo actual se puede saltar: no se ve en menús, pausa, cinemáticas, subtítulos de transición, fundidos ni en el final. El pie del panel lo explica («Stick click hide · hold skip») y la tarjeta de controles tiene una línea nueva. |
+| **Cómo se activa (Quest 3)** | **Mantener pulsado el clic de cualquier stick durante 4 s.** Funciona con dos mandos o con uno solo (izquierdo o derecho) y en las dos fases. Teclado (Desktop Testing): mantener **K** 4 s. |
+| **Sin interferir** | Un clic corto del stick sigue mostrando u ocultando los objetivos; ahora cuenta al **soltar** (si se suelta antes de 0,45 s). Un clic largo nunca oculta el panel. Grip, gatillo, A/X, B/Y, Menú y los sticks no cambian. |
+| **Evitar saltos accidentales** | (1) 4 s completos; soltar antes lo cancela. (2) La cuenta solo empieza con el stick **centrado**: si el stick pulsado está inclinado más de un 60 % (caminando o reptando con fuerza, cuando se puede hundir sin querer), no cuenta. (3) Después de un salto hay que soltar antes de poder empezar otro: mantenerlo pulsado nunca encadena saltos. (4) No cuenta en pausa, en cinemáticas ni durante un fundido; si se empieza en esos momentos, hay que soltar y volver a empezar. |
+| **Respuesta** | Al pasar de 0,45 s, la píldora se rellena de izquierda a derecha con el color de acento y muestra la cuenta atrás («Skipping... 3 s»). Si el panel estaba oculto, se muestra. Un tic suave y un pulso en los mandos cada segundo, y una confirmación (clic + vibración) al saltar. Aparece la pista «Objective skipped · …». |
+| **Resultado** | El objetivo pasa a **«skipped»** (icono » gris, etiqueta «skipped»), que es un estado distinto de «hecho»: no suena el sonido de completado, no se cuenta como hecho y su comprobación ya no se evalúa. El siguiente objetivo pasa a ser el actual en el mismo fotograma. Cuando todos los objetivos de una actividad están hechos o saltados, la historia continúa con la siguiente escena. |
+
+### 0.2 No se simula nada en la fase humana
+
+Al saltar un objetivo **no se realiza la acción**: no se coge la bebida, no se lanzan las latas, no aparece el castillo, no
+se come el bocadillo, no se lanzan los fuegos, no se cuelga la guirnalda, no se coge ni enciende la linterna y no se hace
+la foto. Los mensajes que daban la acción por hecha ahora dependen del estado real («What a castle!», «Beautiful.», el
+marcador de las latas). El registro del día (`BeachLog`) anota cada salto como «skipped», nunca como hecho, y el resumen
+de la Experiencia Humana añade «Skipped: …». Hay una diferencia con la opción antigua del menú de pausa «Skip this
+activity», que se conserva tal cual y que sí completa la actividad automáticamente.
+
+**Dependencias.** Algunos objetivos no tienen sentido sin el anterior y se saltan con él (la pista lo indica):
+«Eat your snack» ← «Take the sandwich», «Enjoy the show» ← «Launch the fireworks», «Switch on the lights» ← «Clip it to
+every post», «Switch it on» ← «Take your flashlight» y «Take the photo» ← «Take your phone out of your pocket». Los pasos
+del castillo y de la guirnalda se saltan uno a uno, porque cada uno es una acción propia que el jugador puede intentar.
+
+**Objetivos de desplazamiento.** «Go back to your towel», «Follow the lights to the end of the string», «Return to your
+towel» y «Get closer to the little turtle» llevan al jugador al sitio bajo un fundido corto (como ya hacía la opción de
+la pausa), porque la escena siguiente ocurre allí (el nido, la foto). Es un cambio de posición, no una acción con
+consecuencias.
+
+### 0.3 Las consecuencias se conservan en la fase de la tortuga
+
+La experiencia se basa en que lo que hace el humano lo sufre la tortuga. Si el jugador se salta una actividad, la tortuga
+encuentra igualmente su consecuencia: durante el fundido a negro de la transición («Earlier that evening…», unos minutos
+antes y desde otro cuerpo) se prepara la playa igual que en la Experiencia Tortuga (`ApplyDefaultBeach`), **solo** para las
+actividades saltadas y sin terminar:
+
+| Saltado por el humano | Lo que encuentra la tortuga |
+|---|---|
+| Latas | Latas en la arena, en su camino |
+| Música / subir el volumen | Música sonando en el campamento |
+| Castillo (cualquier paso) | El castillo y el hoyo |
+| Fuegos | Los fuegos (retumbos bajo la arena) |
+| Guirnalda (cualquier paso) | La guirnalda colgada y encendida |
+| Linterna / paseo / desplazamientos nocturnos | El gigante hace el recorrido habitual con la linterna (sin saltos de posición) |
+| Foto | El gigante hace la foto con flash en el sitio habitual (comportamiento que ya existía) |
+| Bocadillo | La bolsa sale volando igualmente (lo hace el viento, no el jugador) |
+
+Lo que el jugador hizo de verdad, o decidió no hacer sin saltarlo (por ejemplo, apagar la música), se mantiene tal cual.
+Cada elemento preparado queda en el registro como «staged for the hatchling (skipped by the human)».
+Si el equipo prefiere que la tortuga vea exactamente lo que hizo el humano, basta con desmarcar
+`ExperienceDirector → Skip Objective → Stage Skipped Consequences`.
+
+### 0.4 Fase de la tortuga
+
+| Objetivo | Al saltarlo |
+|---|---|
+| «Crawl out of the nest» | Fundido corto: queda justo fuera del nido (1,2 m), mirando al mar, y sigue teniendo el control. |
+| «Reach the Shore» | El siguiente paso es el final. Fundido a negro y aparece en la arena mojada de la orilla; el final se reproduce igual que al llegar (ola, alivio, gaviota, pantalla final). Lo que ya le ha pasado no se deshace (fuerza, plástico tragado, deslumbramiento) y lo que no le ha pasado no se simula (no traga la bolsa, no hay flash). Queda en el registro. |
+
+No se puede saltar durante el regreso al último punto de control, un fundido o el final. Si se salta durante un ataque de
+gaviota, el ataque se detiene con el final, como al llegar al agua.
+
+### 0.5 Cómo está hecho
+
+- `Scripts/Core/ObjectiveSkip.cs` (nuevo): lee el gesto, calcula el progreso, gestiona la confirmación y los bloqueos (soltar entre saltos, pausa, cinemáticas).
+- `XRInput`: el clic del stick distingue entre toque (objetivos, al soltar) y mantener (`SkipHoldSeconds`), con la zona muerta del stick; tecla K.
+- `ObjectiveTracker`: nuevo estado `Skipped`, `SkipCurrent()` con dependencias (`Requires`), acción opcional de historia (`OnSkip`), `IsResolved`/`AllResolved` y el evento `Skipped`.
+- `ObjectiveHUD`: la píldora (fondo, borde, relleno de progreso y cuenta atrás) y el icono «skipped».
+- `ExperienceDirector`: disponibilidad (`SkipObjectiveAvailable`), las escenas avanzan cuando todo está hecho o saltado, mensajes según el estado real, desplazamientos, preparación de consecuencias para la tortuga, y los dos saltos de la tortuga.
+- `BeachLog`: lista de objetivos saltados y línea en el resumen. `ControlsHint`: línea nueva en la tarjeta de controles.
+
+### 0.6 Estado de las pruebas y de las builds de esta actualización
+
+| Ejecución | Resultado |
+|---|---|
+| Constructor + validador (escena regenerada con el código nuevo) | **VALIDATION OK**, sin errores de compilación |
+| `skip` (nuevo, `Tests/SkipTests.cs`): toda la Experiencia Completa saltando con el gesto real (K mantenida, mismo código que el clic del stick) | **61/62** en la primera ejecución completa. El único fallo era de la propia prueba: comprobaba `MusicPlayer.IsOn`, que en la fase de la tortuga controla la audición de la cría; se ha cambiado a `Wanted` (la música está encendida en la playa). Falta repetir la ejecución con esa corrección. |
+| `qa` (47 pruebas anteriores) con el código nuevo | **47/47** |
+| `late`, `turtle`, `human` (49 + 36 + 6 pruebas anteriores) | ⏳ **Sin ejecutar**: el pipeline completo (`run_all.ps1 -Apk`) se detuvo durante `late` porque el sistema se quedó sin memoria (lo paró el entorno, no un error de Unity ni de las pruebas). |
+| Build PCVR (`Builds/PCVR_Skip/`) y APK (`Builds/Quest3_Skip/`) | ⏳ **Sin generar** (el pipeline no llegó). Las builds anteriores siguen intactas. |
+
+**Para completar:** cerrar aplicaciones que consuman mucha memoria y ejecutar
+`powershell -File Tools/QA/run_all.ps1 -Apk` (reconstruye, pasa los 5 escenarios, 138 + 62 comprobaciones, y genera
+las dos builds en las carpetas nuevas). El resumen queda en `Logs/QA_RunAll.txt`.
+
+Lo que cubre la prueba `skip`: la píldora visible y legible (≥ 0,95°), que una pulsación corta o en pausa no salta, que
+mantener pulsado no encadena saltos, que cada objetivo saltado queda como «skipped» y no como hecho, que ninguna acción
+saltada se simula (bebida, latas, castillo, bocadillo, fuegos, guirnalda, linterna y foto, cada uno comprobado), las
+dependencias, los desplazamientos de historia, que la bolsa sigue saliendo volando, la preparación de las consecuencias
+para la tortuga, el registro, los dos objetivos de la tortuga y el final. Capturas en `Logs/Skip_Views/`.
 
 ---
 
@@ -136,6 +237,7 @@ resumen de la última ejecución: `Logs/QA_RunAll.txt`.
 | `turtle` (existente, adaptado) | Experiencia de la tortuga con la playa por defecto: cámara a 7,4–7,8 cm, límites, gaviotas, luces, música, hoyo, bolsa, gigante y flash, final, menú | **36/36** |
 | `human` (existente) | Todas las actividades saltables dejando su rastro, continuidad al Acto II | **6/6** |
 | **Total** | | **138/138** |
+| `skip` (nuevo, §0) | «Skip Objective» de principio a fin | 61/62 (ver §0.6) |
 
 Cambios en las pruebas antiguas (solo donde el comportamiento ha cambiado a propósito): el HUD ya no es un *Canvas*; el
 título es "REACH THE SHORE"; la foto exige disparo explícito; la bolsa se traga; el final incluye el alivio; el
@@ -217,6 +319,7 @@ Tools/QA/run_all.ps1 -Apk` (unos 90 min, sobre todo por la compilación de shade
 | Objetivos | Clic de cualquier stick | Clic del stick | Igual | H |
 | Tarjeta de controles | B / Y (pulsar) o mirar el mando | Igual | Igual | — |
 | Pausa | Menú ≡ o **mantener B/Y** | Mantener B/Y | Igual | Esc / P |
+| **Saltar objetivo** (§0) | **Mantener 4 s el clic de un stick** (centrado) | Igual | Igual | Mantener K 4 s |
 
 El modo de mando se elige en el menú principal y en la pausa ("Controls: Automatic / Two controllers / Left controller only / Right controller only").
 
@@ -236,6 +339,7 @@ El modo de mando se elige en el menú principal y en la pausa ("Controls: Automa
 10. **Rendimiento:** 90 Hz estables en Link (y en la APK). Revisar las líneas `[Perf]` del log en el nido, la guirnalda, el campamento, la gaviota y el final. Palancas si no llega: escala de render 0,9, `spanRealLight` a 2 tramos, 80/72 Hz en `QuestPerformance`.
 11. **Fuegos:** que el humo se vea igual en los dos ojos.
 12. **Postes:** postura cómoda al enganchar la guirnalda a 1,25 m.
+13. **Skip Objective:** que el clic mantenido del stick sea cómodo en los dos mandos y en un solo mando; que no salte nunca sin querer al caminar o reptar (zona muerta del 60 %); que la cuenta atrás y la vibración se entiendan; y que un clic corto siga mostrando u ocultando los objetivos sin retraso molesto (ahora actúa al soltar).
 
 ---
 
@@ -259,5 +363,7 @@ scripts del equipo (cambios mínimos y comentados): `Assets/Scripts/PlayerPhaseS
 `SmoothLocomotion.cs` (sticks según el modo de mando) · ajustes: `Assets/Settings/PC_RPAsset.asset`, `Assets/XR/*`,
 `ProjectSettings/ProjectSettings.asset` · escena y recursos generados (`Assets/SameShore/Scenes`, `Generated`,
 `Resources`) · `README.md` (enlace a este informe).
+
+**Actualización «Skip Objective»:** nuevos `Scripts/Core/ObjectiveSkip.cs` y `Tests/SkipTests.cs`; modificados `ExperienceDirector.cs`, `ObjectiveTracker.cs`, `XRInput.cs`, `BeachLog.cs`, `ObjectiveHUD.cs`, `ControlsHint.cs`, `Tests/SmokeTestRunner.cs`, `Editor/QABuild.cs` (carpetas de build nuevas) y `Tools/QA/run_all.ps1` (escenario `skip`).
 
 **Historial:** `git log restore/pre-qa-quest3..feature/qa-quest3-fixes`.

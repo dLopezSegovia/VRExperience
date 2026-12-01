@@ -27,7 +27,7 @@ namespace SameShore.Tests
             Check("GameManager starts in Intro (menu)", GameManager.Instance != null && GameManager.Instance.Current == GameState.Intro);
             Check("Start menu is visible", GameObject.Find("StartMenu") != null);
             Debug.Log("[SameShoreTest] scenario: " + mode);
-            StartCoroutine(Watchdog(mode == "full" ? 1500f : mode == "qa" ? 1200f : 600f));
+            StartCoroutine(Watchdog(mode == "full" ? 1500f : mode == "qa" || mode == "skip" ? 1200f : 600f));
             switch (mode)
             {
                 case "turtle": yield return StoryTests.TurtleOnly(this); break;
@@ -35,6 +35,7 @@ namespace SameShore.Tests
                 case "xr": yield return StoryTests.Xr(this); break;
                 case "late": yield return StoryTests.Late(this); break;
                 case "qa": yield return QATests.Run(this); break;
+                case "skip": yield return SkipTests.Run(this); break;
                 default: yield return StoryTests.Full(this); break;
             }
         }

@@ -95,9 +95,50 @@ namespace SameShore
         public static bool SecondaryUp(Hand h) =>
             OVRInput.GetUp(h == Hand.Left ? OVRInput.Button.Four : OVRInput.Button.Two);
 
-        /// <summary>Objectives panel: click either thumbstick (works with one controller) or H.</summary>
-        public static bool ObjectivesToggleDown =>
-            OVRInput.GetDown(OVRInput.Button.PrimaryThumbstick) || OVRInput.GetDown(OVRInput.Button.SecondaryThumbstick) || KeyDown(KeyId.H);
+        /// <summary>
+        /// Objectives panel: click either thumbstick (works with one controller) or H. The stick click toggles on
+        /// RELEASE of a short click (under <see cref="StickTapMax"/> s), because holding the same click is the
+        /// "Skip Objective" gesture: a long hold never toggles the panel.
+        /// </summary>
+        public static bool ObjectivesToggleDown { get { UpdateStick(); return _stickTap || KeyDown(KeyId.H); } }
+
+        /// <summary>A stick click shorter than this is a tap (objectives panel); longer, it is the skip hold.</summary>
+        public const float StickTapMax = 0.45f;
+        /// <summary>While a clicked stick is pushed further than this, the skip hold does not count (crawling/walking
+        /// with a hard push can click the stick by accident; a deliberate click is made with the stick centred).</summary>
+        public const float SkipStickDeadzone = 0.6f;
+
+        static int _stickFrame = -1;
+        static float _stickSince = -1f, _skipHeld;
+        static bool _stickTap;
+
+        static void UpdateStick()
+        {
+            if (_stickFrame == Time.frameCount) return;
+            _stickFrame = Time.frameCount;
+            _stickTap = false;
+            bool l = OVRInput.Get(OVRInput.Button.PrimaryThumbstick), r = OVRInput.Get(OVRInput.Button.SecondaryThumbstick);
+            bool held = l || r;
+            if (held)
+            {
+                if (_stickSince < 0f) _stickSince = Time.unscaledTime;
+            }
+            else if (_stickSince >= 0f)
+            {
+                if (Time.unscaledTime - _stickSince < StickTapMax) _stickTap = true;
+                _stickSince = -1f;
+            }
+            // the skip hold: a centred stick click (either hand) or K on the keyboard
+            bool deflected = (l && HandStick(Hand.Left).magnitude > SkipStickDeadzone) || (r && HandStick(Hand.Right).magnitude > SkipStickDeadzone);
+            bool skip = (held && !deflected) || KeyHeld(KeyId.K);
+            _skipHeld = skip ? _skipHeld + Time.unscaledDeltaTime : 0f;
+        }
+
+        /// <summary>
+        /// "Skip Objective" gesture: seconds the skip input has been held continuously (a centred thumbstick click on
+        /// either controller, or K in Desktop Testing). 0 when released. ObjectiveSkip turns 4 s of it into a skip.
+        /// </summary>
+        public static float SkipHoldSeconds { get { UpdateStick(); return _skipHeld; } }
 
         static float _bHeldSince = -1f;
         static int _bFrame = -1;
@@ -164,7 +205,7 @@ namespace SameShore
 #endif
         }
 
-        public enum KeyId { Space, Enter, F, G, R, M, E, H, P, Escape, Digit1, Digit2, Digit3 }
+        public enum KeyId { Space, Enter, F, G, R, M, E, H, P, Escape, Digit1, Digit2, Digit3, K }
 
 #if ENABLE_INPUT_SYSTEM
         static UnityEngine.InputSystem.Controls.KeyControl Key(Keyboard kb, KeyId k)
@@ -183,6 +224,7 @@ namespace SameShore
                 case KeyId.Escape: return kb.escapeKey;
                 case KeyId.Digit1: return kb.digit1Key;
                 case KeyId.Digit2: return kb.digit2Key;
+                case KeyId.K: return kb.kKey;
                 default: return kb.digit3Key;
             }
         }

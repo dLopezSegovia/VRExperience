@@ -97,6 +97,10 @@ namespace SameShore
             if (turtleStory != null) turtleStory.Message += ShowHint;
             if (gulls != null) gulls.Message += ShowHint;
             objectives.TipRequested += (o, tip) => ShowHint(tip, 8f);
+            objectives.Skipped += OnObjectiveSkipped;
+            var skipper = gameObject.AddComponent<ObjectiveSkip>();
+            skipper.director = this;
+            skipper.tracker = objectives;
             if (canToss != null) canToss.CanResolved += (c, scored) =>
                 ShowHint(scored ? "<b>Nice shot!</b>" : "<b>Missed!</b>  <size=80%>Never mind, it's just a can.</size>", 2.6f);
             if (phone != null) phone.gameObject.SetActive(false);
@@ -206,10 +210,12 @@ namespace SameShore
                                 Tip = "Three empty cans, one bin.\nGrab a can and throw it - let go of the grip mid-swing." },
             });
             yield return Step(() => objectives.IsDone("drink") && objectives.IsDone("music") && canToss.Done,
-                              () => { drink.ForceComplete(); if (!music.IsOn) music.SetOn(true); canToss.ForceComplete(); },
-                              () => !canToss.Done || !music.IsOn ? null : "drink");
+                              () => { drink.ForceComplete(); if (!music.IsOn) music.SetOn(true); canToss.ForceComplete(); });
             yield return new WaitForSeconds(1.6f);
-            ShowHint($"CAN TOSS - {canToss.Scored} of {canToss.Total} in the bin.\nTime to stretch your legs.", 4f);
+            // honest summary: a skipped can toss is not reported as played
+            if (canToss.Done) ShowHint($"CAN TOSS - {canToss.Scored} of {canToss.Total} in the bin.\nTime to stretch your legs.", 4f);
+            else if (canToss.Thrown > 0) ShowHint($"CAN TOSS - {canToss.Scored} of {canToss.Thrown} thrown in the bin.\nTime to stretch your legs.", 4f);
+            else ShowHint("Time to stretch your legs.", 3f);
             yield return fader.FadeTo(1f, 0.5f);
             seat.Stand();
             yield return new WaitForSeconds(0.2f);
@@ -235,7 +241,7 @@ namespace SameShore
                                 Progress = () => $"{castle.Towers}/{castle.TowersNeeded} towers", Target = () => castle.Plot.position },
             });
             yield return Step(() => castle.Finished, () => castle.ForceComplete(), null);
-            ShowHint("What a castle!", 3f);
+            if (castle.Finished) ShowHint("What a castle!", 3f);
             yield return new WaitForSeconds(2.5f);
             if (shovel.IsHeld) shovel.Holder.ForceRelease();
             if (pail.Grab.IsHeld) pail.Grab.Holder.ForceRelease();
@@ -246,10 +252,11 @@ namespace SameShore
             yield return Subtitle("Time for a snack!", 2.4f, false);
             objectives.Begin("TODAY'S PLANS", new List<Objective>
             {
-                new Objective { Id = "towel", Title = "Go back to your towel", Sticky = true, Check = () => Near(towel.position, 1.8f), Target = () => towel.position },
+                new Objective { Id = "towel", Title = "Go back to your towel", Sticky = true, Check = () => Near(towel.position, 1.8f), Target = () => towel.position,
+                                OnSkip = () => TeleportNear(towel.position) },
                 new Objective { Id = "take", Title = "Take the sandwich from your beach bag", Sticky = true, Check = () => sandwich.PickedUp,
                                 Target = () => sandwich.transform.position, Tip = "It's in the beach bag next to the towel." },
-                new Objective { Id = "eat", Title = "Eat your snack", Sticky = true, Check = () => sandwich.Eaten,
+                new Objective { Id = "eat", Title = "Eat your snack", Sticky = true, Check = () => sandwich.Eaten, Requires = "take",
                                 Progress = () => $"{sandwich.Bites}/{sandwich.BitesNeeded} bites", Target = () => sandwich.isActiveAndEnabled ? sandwich.transform.position : (Vector3?)null,
                                 Tip = "Bring the sandwich to your mouth to take a bite." },
             });
@@ -271,7 +278,7 @@ namespace SameShore
                                 Target = () => music.transform.position, Tip = "Press the volume button on the speaker." },
                 new Objective { Id = "fireworks", Title = "Launch the fireworks", Sticky = true, Check = () => fireworks.Started,
                                 Target = () => fireworks.Button.position, Tip = "The fireworks are set up in the roped-off area by the water.\nPress the red button on the launcher." },
-                new Objective { Id = "show", Title = "Enjoy the show", Sticky = true, Check = () => fireworks.Finished, HideMarker = true },
+                new Objective { Id = "show", Title = "Enjoy the show", Sticky = true, Check = () => fireworks.Finished, HideMarker = true, Requires = "fireworks" },
             });
             yield return Step(() => fireworks.Finished, () => { if (!music.IsOn) music.SetOn(true); music.SetVolumeLevel(1); fireworks.ForceComplete(); }, null);
 
@@ -291,11 +298,11 @@ namespace SameShore
                                 Progress = () => $"{Mathf.Max(0, garland.Hooked - 1)}/{garland.HooksTotal - 1}",
                                 Target = () => garland.NextHook != null ? garland.NextHook.position : (Vector3?)null,
                                 Tip = "Walk to the glowing hook on the next post and touch it with the reel." },
-                new Objective { Id = "on", Title = "Switch on the lights", Sticky = true, Check = () => garland.LightsOn, HideMarker = true },
+                new Objective { Id = "on", Title = "Switch on the lights", Sticky = true, Check = () => garland.LightsOn, HideMarker = true, Requires = "posts" },
             });
             yield return Step(() => garland.LightsOn, () => garland.ForceComplete(), null);
             yield return new WaitForSeconds(1.5f);
-            ShowHint("Beautiful.", 3f);
+            if (garland.LightsOn) ShowHint("Beautiful.", 3f);
 
             // ---- scene 7: the flashlight and the nest
             Scene = "flashlight";
@@ -307,25 +314,27 @@ namespace SameShore
             {
                 new Objective { Id = "lamp", Title = "Take your flashlight", Sticky = true, Check = () => lampGrab.WasEverGrabbed,
                                 Target = () => flashlight.transform.position, Tip = "It's dark away from the lights.\nYour flashlight is on the towel." },
-                new Objective { Id = "on", Title = "Switch it on", Sticky = true, Check = () => flashlight.IsOn, HideMarker = true,
+                new Objective { Id = "on", Title = "Switch it on", Sticky = true, Check = () => flashlight.IsOn, HideMarker = true, Requires = "lamp",
                                 Tip = "Pull the trigger while you hold it." },
                 new Objective { Id = "follow", Title = "Follow the lights to the end of the string", Sticky = true,
-                                Check = () => Near(lastHook, 2.2f) || Near(nestPos, 2.4f), Target = () => lastHook },
+                                Check = () => Near(lastHook, 2.2f) || Near(nestPos, 2.4f), Target = () => lastHook,
+                                OnSkip = () => { _nightWalkBroken = true; TeleportNear(lastHook); } },
             });
             yield return Step(() => objectives.IsDone("lamp"), () =>
             {
                 var hand = VRHand.Right != null ? VRHand.Right : VRHand.Left;
                 if (hand != null && hand.Held == null) hand.Grab(lampGrab);
                 if (!flashlight.IsOn) flashlight.Toggle();
-            }, null);
+            }, () => objectives.IsResolved("lamp"));
             log.StartNightRecording();
-            yield return Step(() => objectives.IsDone("follow"), () => TeleportNear(lastHook), null);
+            yield return Step(() => objectives.IsDone("follow"), () => TeleportNear(lastHook), () => objectives.IsResolved("follow"));
             yield return nest.HatchSequence();
             yield return Subtitle("Wow... baby turtles!", 3f, false);
             yield return new WaitForSeconds(1f);
             objectives.Begin("TONIGHT", new List<Objective>
             {
-                new Objective { Id = "back", Title = "Return to your towel", Sticky = true, Check = () => Near(towel.position, 3.2f), Target = () => towel.position },
+                new Objective { Id = "back", Title = "Return to your towel", Sticky = true, Check = () => Near(towel.position, 3.2f), Target = () => towel.position,
+                                OnSkip = () => { _nightWalkBroken = true; TeleportNear(towel.position); } },
             });
             yield return Step(() => objectives.IsDone("back"), () => TeleportNear(towel.position), null);
 
@@ -338,7 +347,8 @@ namespace SameShore
             objectives.Begin("TONIGHT", new List<Objective>
             {
                 new Objective { Id = "closer", Title = "Get closer to the little turtle", Sticky = true, Check = () => Near(photoTurtle.transform.position, 1.7f),
-                                Target = () => photoTurtle.transform.position },
+                                Target = () => photoTurtle.transform.position,
+                                OnSkip = () => { _nightWalkBroken = true; TeleportNear(photoTurtle.transform.position); } },
             });
             yield return Step(() => objectives.IsDone("closer"), () => TeleportNear(photoTurtle.transform.position), null);
             photoTurtle.Freeze(true);
@@ -357,11 +367,12 @@ namespace SameShore
             {
                 new Objective { Id = "phone", Title = "Take your phone out of your pocket", Sticky = true, Check = () => phoneGrab.WasEverGrabbed,
                                 Target = () => phone.transform.position, Tip = $"It's in your pocket, by your {side} hip.\nReach down and grab it." },
-                new Objective { Id = "shoot", Title = "Take the photo", Sticky = true, Check = () => phone.PhotoTaken, HideMarker = true,
+                new Objective { Id = "shoot", Title = "Take the photo", Sticky = true, Check = () => phone.PhotoTaken, HideMarker = true, Requires = "phone",
                                 Focus = () => photoTurtle.gameObject,
                                 Tip = $"Point the phone at the little turtle so she is on the screen,\nthen press {shutter} to take the photo." },
             });
             yield return Step(() => phone.PhotoTaken, () => phone.Shoot(), null);
+            if (!phone.PhotoTaken) phone.Armed = false;   // skipped: no photo now, and none by accident in the fade
             phone.Judged -= judged;
             if (pocket != null) pocket.Deactivate();
             yield return new WaitForSeconds(1.8f);
@@ -394,14 +405,16 @@ namespace SameShore
 
         /// <summary>
         /// Waits for an activity to be completed. Never stuck: the current objective's tip comes back after a
-        /// while without progress, and the pause menu offers "Skip this activity" (skip action).
+        /// while without progress, the pause menu offers "Skip this activity" (skip action: completes it), and the
+        /// "Skip Objective" hold skips objectives one by one. The step also ends once every objective it waits for is
+        /// done or skipped (<paramref name="resolved"/>; default: the whole current list).
         /// </summary>
-        IEnumerator Step(Func<bool> done, Action skip, Func<string> unused)
+        IEnumerator Step(Func<bool> done, Action skip, Func<bool> resolved = null)
         {
             _skipAction = skip;
             Objective last = null;
             float since = Time.time;
-            while (!done())
+            while (!done() && !(resolved != null ? resolved() : objectives.AllResolved))
             {
                 if (_skip)
                 {
@@ -414,7 +427,9 @@ namespace SameShore
                 else if (last != null && !string.IsNullOrEmpty(last.Tip) && Time.time - since > idleTipSeconds)
                 {
                     since = Time.time;
-                    ShowHint(last.Tip + "\n<size=75%>(Stuck? The pause menu can skip this activity.)</size>", 8f);
+                    ShowHint(last.Tip + (DesktopTestingMode.Active
+                        ? "\n<size=75%>(Stuck? Hold K for 4 s to skip this objective.)</size>"
+                        : "\n<size=75%>(Stuck? Hold a stick click for 4 s to skip this objective.)</size>"), 8f);
                 }
                 yield return null;
             }
@@ -472,6 +487,7 @@ namespace SameShore
         {
             GameManager.Instance.SetState(GameState.Transition);
             human.SetActive(false);
+            if (fromHuman) StageSkippedConsequences();
             if (flashlight != null) flashlight.gameObject.SetActive(false);   // it is in the giant's hand
             if (phone != null) phone.gameObject.SetActive(false);
             if (photoTurtle != null) photoTurtle.gameObject.SetActive(false);
@@ -536,7 +552,13 @@ namespace SameShore
             }
             else yield return new WaitForSeconds(2.5f);
             turtle.Begin();
-            objectives.Begin("REACH THE SHORE", turtleStory.BuildObjectives());
+            var journey = turtleStory.BuildObjectives();
+            foreach (var o in journey)
+            {
+                if (o.Id == "nest") o.OnSkip = () => StartCoroutine(SkipOutOfNest());
+                else if (o.Id == "ocean") o.OnSkip = () => StartCoroutine(SkipToShore());
+            }
+            objectives.Begin("REACH THE SHORE", journey);
             ShowHint(DesktopTestingMode.Active
                 ? "<b>W</b> crawl  ·  <b>S</b> back  ·  <b>A / D</b> turn your body slowly\n<b>Space</b> sudden burst  ·  mouse: look around"
                 : "<b>Stick forward</b>: crawl  ·  <b>back</b>: reverse  ·  <b>left / right</b>: turn slowly\n<b>A / X</b>: sudden burst  ·  look around freely", 10f);
@@ -544,7 +566,7 @@ namespace SameShore
 
         IEnumerator RespawnAtCheckpoint(string message)
         {
-            if (_busy || _ending) yield break;
+            if (_busy || _ending || _skipping) yield break;
             _busy = true;
             turtle.enabled = false;
             fader.SetColor(Color.black);
@@ -558,6 +580,135 @@ namespace SameShore
             yield return fader.FadeTo(0f, fadeSeconds);
             turtle.Resume();
             _busy = false;
+        }
+
+        // ================================================================== "Skip Objective"
+        [Header("Skip Objective")]
+        [Tooltip("When the human skipped an objective, the hatchling still meets its consequence (the cans, the hole, the " +
+                 "music, the fireworks, the light string), staged as on the default beach of the Turtle Experience. " +
+                 "Off: the hatchling's beach keeps exactly what the human really did.")]
+        [SerializeField] private bool stageSkippedConsequences = true;
+
+        readonly HashSet<string> _skippedKeys = new HashSet<string>();
+        bool _nightWalkBroken, _skipping;
+
+        /// <summary>Objectives skipped in this run, as "scene/id" (tests, staging).</summary>
+        public IReadOnlyCollection<string> SkippedObjectives => _skippedKeys;
+        /// <summary>What was staged for the hatchling because the human skipped it (tests, report).</summary>
+        public readonly List<string> Staged = new List<string>();
+
+        /// <summary>The "Skip Objective" hold may run now: an objective is current and no menu, cinematic or fade is on.</summary>
+        public bool SkipObjectiveAvailable
+        {
+            get
+            {
+                if (objectives == null || !objectives.CanSkipCurrent || Paused || _ending || _skipping) return false;
+                if (objectives.HUD == null || objectives.HUD.Suppressed || fader == null || fader.Alpha > 0.5f) return false;
+                var gm = GameManager.Instance;
+                if (gm == null) return false;
+                if (gm.Current == GameState.Human) return Scene != "";
+                if (gm.Current == GameState.Hatchling) return !_busy && turtle != null && turtle.enabled;
+                return false;
+            }
+        }
+
+        /// <summary>Skips the current objective (hold of 4 s, see ObjectiveSkip). Never performs the skipped action.</summary>
+        public bool SkipCurrentObjective()
+        {
+            if (!SkipObjectiveAvailable) return false;
+            return objectives.SkipCurrent() != null;
+        }
+
+        void OnObjectiveSkipped(Objective o, List<Objective> all)
+        {
+            bool turtlePhase = GameManager.Instance != null && GameManager.Instance.Current == GameState.Hatchling;
+            string scene = turtlePhase ? "hatchling" : Scene;
+            foreach (var x in all)
+            {
+                _skippedKeys.Add(scene + "/" + x.Id);
+                if (log != null)
+                {
+                    log.SkippedObjectives.Add(x.Title);
+                    log.Record($"objective skipped by the player: {x.Title}", PlayerRig.Head != null ? PlayerRig.Head.position : Vector3.zero);
+                }
+            }
+            string more = all.Count > 1 ? $"\n<size=80%>Also skipped: {string.Join(", ", all.GetRange(1, all.Count - 1).ConvertAll(x => x.Title))}</size>" : "";
+            ShowHint($"<b>Objective skipped</b>  <size=85%>{o.Title}</size>{more}", 2.5f);
+        }
+
+        bool WasSkipped(string scene, params string[] ids)
+        {
+            foreach (var id in ids) if (_skippedKeys.Contains(scene + "/" + id)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Under the black transition into the hatchling's night ("a few minutes earlier"): the human's skipped
+        /// activities still leave their consequence on her beach, as on the Turtle Experience's default beach. Only for
+        /// activities the player SKIPPED and left unfinished; what they really did (or chose not to do) is kept as is.
+        /// The human phase itself never showed the skipped action happening.
+        /// </summary>
+        void StageSkippedConsequences()
+        {
+            // the replayed night walk: a skipped walk (relocation) would make the giant jump, so the usual route is used
+            if (_nightWalkBroken || WasSkipped("flashlight", "lamp", "on"))
+            {
+                if (log != null) log.NightPath.Clear();
+                Staged.Add("night walk: default route with the flashlight");
+            }
+            if (stageSkippedConsequences && _skippedKeys.Count > 0)
+            {
+                if (WasSkipped("afternoon", "cans") && !canToss.Done) { canToss.ForceComplete(); Staged.Add("cans left on the sand"); }
+                if ((WasSkipped("afternoon", "music") || WasSkipped("evening", "louder")) && music != null && (!music.IsOn || music.VolumeLevel < 1))
+                {
+                    music.SetOn(true);
+                    music.SetVolumeLevel(Mathf.Max(1, music.VolumeLevel));
+                    Staged.Add("music playing at the camp");
+                }
+                if (WasSkipped("sandcastle", "shovel", "fill", "flip", "castle") && !castle.Finished) { castle.ForceComplete(); Staged.Add("the castle and its hole"); }
+                if (WasSkipped("evening", "fireworks", "show") && !fireworks.Started) { fireworks.ForceComplete(); Staged.Add("the fireworks (felt underground)"); }
+                if (WasSkipped("lights", "reel", "umbrella", "posts", "on") && !garland.LightsOn) { garland.ForceComplete(); Staged.Add("the light string, lit"); }
+            }
+            if (log != null)
+                foreach (var s in Staged) log.Record("staged for the hatchling (skipped by the human): " + s, Vector3.zero);
+        }
+
+        /// <summary>Skipped "Crawl out of the nest": under a short fade she is placed just outside it, facing the sea.</summary>
+        IEnumerator SkipOutOfNest()
+        {
+            _skipping = true;
+            yield return fader.FadeTo(1f, 0.4f);
+            Vector3 n = nest != null ? nest.transform.position : turtle.transform.position;
+            Vector3 dir = sea != null ? Vector3.ProjectOnPlane(sea.position - n, Vector3.up).normalized : Vector3.forward;
+            Vector3 p = MeshKit.OnGround(n + dir * 1.2f, 0.02f);
+            turtle.TeleportTo(p, Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg);
+            turtleFX.ClearTracks();
+            yield return new WaitForSeconds(0.2f);
+            yield return fader.FadeTo(0f, 0.5f);
+            _skipping = false;
+        }
+
+        /// <summary>
+        /// Skipped "Reach the Shore": the next step is the ending. Under a fade she is placed on the wet sand at the
+        /// shoreline and the ending plays exactly as when she gets there (the wave, the relief, the gull). Nothing she
+        /// went through is undone (strength, the swallowed plastic, the dazzle stay as they were).
+        /// </summary>
+        IEnumerator SkipToShore()
+        {
+            _skipping = true;
+            fader.SetColor(Color.black);
+            yield return fader.FadeTo(1f, 0.6f);
+            turtle.enabled = false;
+            Vector3 shore = sea != null ? sea.position : turtle.transform.position;
+            Vector3 p = MeshKit.OnGround(new Vector3(shore.x, 0f, shore.z - 0.3f), 0.02f);
+            turtle.TeleportTo(p, 0f);
+            turtleFX.ClearTracks();
+            if (log != null) log.Record("the hatchling's crawl to the sea was skipped", p);
+            yield return new WaitForSeconds(0.25f);
+            StartCoroutine(FadeRoutine(0f, 0.8f));
+            if (GameManager.Instance != null) GameManager.Instance.SetState(GameState.End);
+            _skipping = false;
+            if (!_ending) StartCoroutine(Ending());
         }
 
         // ================================================================== ending

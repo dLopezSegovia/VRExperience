@@ -67,6 +67,8 @@ namespace SameShore
         public Vector3 PhotoSubject;
         public bool PhotoFlash;
         public bool UsedDefaults;
+        /// <summary>Objectives the player skipped with "Skip Objective" (never counted as done).</summary>
+        public readonly List<string> SkippedObjectives = new List<string>();
 
         public readonly List<Event> Timeline = new List<Event>();
 
@@ -130,6 +132,10 @@ namespace SameShore
             if (LightsInstalled) sb.AppendLine($"A string of lights across {LightAnchors.Count - 1} spans, still on.");
             if (MusicOn) sb.AppendLine($"Music playing, volume {MusicVolumeLevel}.");
             if (PhotoTaken) sb.AppendLine("A photo, with flash.");
+            if (SkippedObjectives.Count > 0)
+                sb.AppendLine(SkippedObjectives.Count <= 3
+                    ? $"<color=#9aa5b1>Skipped: {string.Join(", ", SkippedObjectives)}.</color>"
+                    : $"<color=#9aa5b1>Skipped: {SkippedObjectives.Count} objectives.</color>");
             return sb.ToString();
         }
     }

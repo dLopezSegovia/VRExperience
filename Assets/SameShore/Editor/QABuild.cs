@@ -16,8 +16,8 @@ namespace SameShore.EditorTools
     ///  Same Shore / QA / Configure PCVR           -> Windows: Direct3D 11 only, OpenXR without the XR Simulation loader and
     ///                                                without the Meta "operator" API layer DLL, single pass instanced,
     ///                                                Touch Plus + Touch profiles, a stereo-friendly PC URP asset
-    ///  Same Shore / QA / Build PCVR               -> Builds/PCVR_QA_Final/SameShore.exe (Meta Horizon Link / Air Link, OpenXR)
-    ///  Same Shore / QA / Build Quest 3 APK        -> Builds/Quest3_QA_Final/SameShore.apk
+    ///  Same Shore / QA / Build PCVR               -> Builds/PCVR_Skip/SameShore.exe (Meta Horizon Link / Air Link, OpenXR)
+    ///  Same Shore / QA / Build Quest 3 APK        -> Builds/Quest3_Skip/SameShore.apk
     /// Batch: -executeMethod SameShore.EditorTools.QABuild.BuildPcvrBatch | BuildApkBatch | ConfigurePcvrBatch
     ///
     /// Why (earlier crashes when starting executables): the Windows build had no explicit graphics API (Unity 6 may pick
@@ -28,8 +28,8 @@ namespace SameShore.EditorTools
     public static class QABuild
     {
         const string Scene = "Assets/SameShore/Scenes/SameShore.unity";
-        public const string PcvrDir = "Builds/PCVR_QA_Final";
-        public const string ApkDir = "Builds/Quest3_QA_Final";
+        public const string PcvrDir = "Builds/PCVR_Skip";      // previous: Builds/PCVR_QA_Final (kept)
+        public const string ApkDir = "Builds/Quest3_Skip";     // previous: Builds/Quest3_QA_Final (kept)
 
         [MenuItem("Same Shore/QA/Configure PCVR (Windows, D3D11, OpenXR)")]
         public static void ConfigurePcvr()

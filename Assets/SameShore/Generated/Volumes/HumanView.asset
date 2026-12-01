@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &-8888232124251934932
+--- !u!114 &-7243861691546557611
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}
@@ -28,7 +28,7 @@ MonoBehaviour:
   saturation:
     m_OverrideState: 1
     m_Value: -12
---- !u!114 &-1750020866151993024
+--- !u!114 &-2933687197690973019
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}
@@ -91,10 +91,10 @@ MonoBehaviour:
   m_Name: HumanView
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.VolumeProfile
   components:
-  - {fileID: -8888232124251934932}
-  - {fileID: -1750020866151993024}
-  - {fileID: 4195820221977225000}
---- !u!114 &4195820221977225000
+  - {fileID: -7243861691546557611}
+  - {fileID: -2933687197690973019}
+  - {fileID: 5858296158351702226}
+--- !u!114 &5858296158351702226
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}

@@ -11,6 +11,8 @@ namespace SameShore
     /// over the hands. After a few quiet seconds it collapses to the current objective only, and expands again when
     /// the player looks at it or something changes. Texts are only rebuilt when they change (no per-frame garbage).
     /// Toggle: click either thumbstick (Quest) or H (desktop).
+    /// "Skip Objective": a discreet pill in the footer. Holding a thumbstick click (or K) for 4 s fills it and skips the
+    /// current objective (ObjectiveSkip). It only appears while the current objective can be skipped.
     /// </summary>
     public class ObjectiveHUD : MonoBehaviour
     {
@@ -18,7 +20,8 @@ namespace SameShore
         const float Width = 0.76f;
         const float RowH = 0.07f;
         const float HeaderH = 0.085f;
-        const float FooterH = 0.045f;
+        const float FooterH = 0.058f;
+        const float SkipW = 0.27f, SkipH = 0.046f;
         const float Pad = 0.03f;
 
         public float yawOffset = -27f;
@@ -66,7 +69,45 @@ namespace SameShore
         readonly Dictionary<Material, Color> _base = new Dictionary<Material, Color>();
         readonly List<(TextMeshPro t, float a)> _texts = new List<(TextMeshPro, float)>();
 
-        static Texture2D _check, _cross, _dot, _ring, _arrow;
+        static Texture2D _check, _cross, _dot, _ring, _arrow, _skip;
+
+        // ---- "Skip Objective" pill
+        GameObject _skipRoot, _skipFillPivot;
+        MeshRenderer _skipBg;
+        TextMeshPro _skipLabel;
+        bool _skipAvailable;
+        float _skipProgress = -1f;
+
+        /// <summary>Set by ObjectiveSkip every frame: the pill is shown while the current objective can be skipped.</summary>
+        public bool SkipAvailable
+        {
+            get => _skipAvailable;
+            set { if (value == _skipAvailable) return; _skipAvailable = value; if (_rows.Count > 0) Layout(); }
+        }
+
+        /// <summary>Set by ObjectiveSkip: 0..1 of the 4 s hold (0 = not held).</summary>
+        public float SkipProgress
+        {
+            get => Mathf.Max(0f, _skipProgress);
+            set
+            {
+                value = Mathf.Clamp01(value);
+                if (Mathf.Approximately(value, _skipProgress)) return;
+                bool started = value > 0f && _skipProgress <= 0f;
+                _skipProgress = value;
+                if (_skipFillPivot != null)
+                {
+                    _skipFillPivot.SetActive(value > 0.001f);
+                    _skipFillPivot.transform.localScale = new Vector3(Mathf.Max(0.001f, value), 1f, 1f);
+                }
+                if (_skipBg != null) SetBase(_skipBg.sharedMaterial, value > 0f ? new Color(0.16f, 0.22f, 0.3f, 0.95f) : new Color(0.11f, 0.16f, 0.23f, 0.7f));
+                if (_skipLabel != null) _skipLabel.text = value > 0f ? $"Skipping...  {Mathf.CeilToInt((1f - value) * ObjectiveSkip.HoldSeconds)} s" : "»  Skip Objective";
+                if (started) { _lastChange = Time.time; if (Collapsed) { Collapsed = false; Layout(); } }
+            }
+        }
+
+        /// <summary>The pill (tests and screenshots).</summary>
+        public GameObject SkipPill => _skipRoot;
 
         public GameObject PanelObject => _panel != null ? _panel.gameObject : null;
 
@@ -84,8 +125,33 @@ namespace SameShore
             _title.textWrappingMode = TextWrappingModes.NoWrap;
             _rule = _panel.AddRule(Vector2.zero, Width - 2 * Pad, new Color(1f, 1f, 1f, 0.16f), 0.003f);
             _footer = _panel.AddText("", UITheme.FontFor(1.05f, Distance), Vector2.zero, new Vector2(Width - 2 * Pad, FooterH), UITheme.Muted, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
+            _footer.enableAutoSizing = true;
+            _footer.fontSizeMax = UITheme.FontFor(1.05f, Distance);
+            _footer.fontSizeMin = UITheme.FontFor(0.98f, Distance);
+            _footer.textWrappingMode = TextWrappingModes.NoWrap;
+            BuildSkipPill();
             gameObject.SetActive(true);
             _panel.Hide();
+        }
+
+        void BuildSkipPill()
+        {
+            _skipRoot = new GameObject("SkipObjective");
+            _skipRoot.transform.SetParent(_panel.transform, false);
+            float r = SkipH * 0.5f;
+            _skipBg = UIPanel.Shape("Bg", _skipRoot.transform, new Vector3(0, 0, 0.0006f), UIMesh.RoundedRect(new Vector2(SkipW, SkipH), r), new Color(0.11f, 0.16f, 0.23f, 0.7f), 2).GetComponent<MeshRenderer>();
+            UIPanel.Shape("Edge", _skipRoot.transform, new Vector3(0, 0, 0.0008f), UIMesh.RoundedRect(new Vector2(SkipW + 0.006f, SkipH + 0.006f), r + 0.003f), new Color(1f, 1f, 1f, 0.12f), 1);
+            // the hold fill grows from the left edge (a pivot at the edge, scaled in x)
+            _skipFillPivot = new GameObject("FillPivot");
+            _skipFillPivot.transform.SetParent(_skipRoot.transform, false);
+            _skipFillPivot.transform.localPosition = new Vector3(-SkipW * 0.5f, 0, 0);
+            UIPanel.Shape("Fill", _skipFillPivot.transform, new Vector3(SkipW * 0.5f, 0, 0.0003f), UIMesh.RoundedRect(new Vector2(SkipW, SkipH), r), new Color(UITheme.Accent.r, UITheme.Accent.g, UITheme.Accent.b, 0.5f), 3);
+            _skipFillPivot.SetActive(false);
+            _skipLabel = _panel.AddText("»  Skip Objective", UITheme.FontFor(1.1f, Distance), Vector2.zero, new Vector2(SkipW - 0.02f, SkipH), UITheme.Body, FontStyles.Bold);
+            _skipLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            _skipLabel.transform.SetParent(_skipRoot.transform, false);
+            _skipLabel.transform.localPosition = new Vector3(0, 0, -0.001f);
+            _skipRoot.SetActive(false);
         }
 
         public void Build(string title, IReadOnlyList<Objective> list)
@@ -147,8 +213,19 @@ namespace SameShore
                 r.Root.transform.localPosition = new Vector3(0, y, 0);
                 y -= RowH;
             }
-            _footer.transform.localPosition = new Vector3(0, -h * 0.5f + Pad * 0.5f + FooterH * 0.5f, -0.001f);
-            _footer.text = DesktopTestingMode.Active ? "H  hide / show" : "Click a thumbstick  ·  hide / show";
+            float fy = -h * 0.5f + Pad * 0.5f + FooterH * 0.5f;
+            bool skip = _skipAvailable && _skipRoot != null;
+            float textW = skip ? Width - 2 * Pad - SkipW - 0.02f : Width - 2 * Pad;
+            _footer.rectTransform.sizeDelta = new Vector2(textW, FooterH);
+            _footer.transform.localPosition = new Vector3(-Width * 0.5f + Pad + textW * 0.5f, fy, -0.001f);
+            _footer.text = skip
+                ? (DesktopTestingMode.Active ? "H  hide  ·  hold K  skip" : "Stick click  hide  ·  hold  skip")
+                : (DesktopTestingMode.Active ? "H  hide / show" : "Click a thumbstick  ·  hide / show");
+            if (_skipRoot != null)
+            {
+                _skipRoot.SetActive(skip);
+                _skipRoot.transform.localPosition = new Vector3(Width * 0.5f - Pad - SkipW * 0.5f, fy, 0);
+            }
         }
 
         public void SetCurrent(Objective current, Vector3? target)
@@ -180,6 +257,11 @@ namespace SameShore
                             r.LastLabel = null;
                             SetLabel(r, $"<color={UITheme.Hex(UITheme.Muted)}>{o.Title}</color>");
                             break;
+                        case ObjectiveState.Skipped:
+                            iconMat.SetTexture("_MainTex", _skip);
+                            SetBase(iconMat, new Color(UITheme.Muted.r, UITheme.Muted.g, UITheme.Muted.b, 0.8f));
+                            SetLabel(r, $"<color={UITheme.Hex(UITheme.Muted)}>{o.Title}</color>  <size=75%><color=#8f9aa6>skipped</color></size>");
+                            break;
                         case ObjectiveState.Left:
                             iconMat.SetTexture("_MainTex", _cross);
                             SetBase(iconMat, UITheme.Warn);
@@ -192,7 +274,7 @@ namespace SameShore
                             break;
                     }
                 }
-                string progress = o.Progress != null && o.State != ObjectiveState.Done ? SafeProgress(o) : "";
+                string progress = o.Progress != null && o.State == ObjectiveState.Pending ? SafeProgress(o) : "";
                 if (progress != r.LastProgress) { r.LastProgress = progress; r.Progress.text = progress; }
                 bool arrow = isCurrent && _currentTarget.HasValue && o.State == ObjectiveState.Pending;
                 if (r.Arrow.activeSelf != arrow) r.Arrow.SetActive(arrow);
@@ -320,6 +402,13 @@ namespace SameShore
             {
                 float r = new Vector2(x - 31.5f, y - 31.5f).magnitude;
                 return Mathf.Clamp01(1 - Mathf.Abs(r - 22f) / 3.2f) + Mathf.Clamp01(1 - (r - 11f) / 1.5f);
+            });
+            _skip = Draw(64, (x, y) =>
+            {
+                // double chevron "»": skipped, not done
+                float d1 = Mathf.Min(DistSeg(x, y, 14, 18, 28, 32), DistSeg(x, y, 28, 32, 14, 46));
+                float d2 = Mathf.Min(DistSeg(x, y, 34, 18, 48, 32), DistSeg(x, y, 48, 32, 34, 46));
+                return Mathf.Clamp01(1 - (Mathf.Min(d1, d2) - 3.5f) / 1.5f);
             });
             _arrow = Draw(64, (x, y) =>
             {

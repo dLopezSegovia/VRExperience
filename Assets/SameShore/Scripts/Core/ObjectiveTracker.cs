@@ -4,7 +4,9 @@ using UnityEngine;
 
 namespace SameShore
 {
-    public enum ObjectiveState { Pending, Done, Left }
+    /// <summary>Skipped: the player held "Skip Objective". It is NOT done: nothing was simulated, its world check is no
+    /// longer evaluated and the narrative reads the real state of the scene.</summary>
+    public enum ObjectiveState { Pending, Done, Left, Skipped }
 
     /// <summary>One objective, evaluated against the real state of the scene every frame.</summary>
     public class Objective
@@ -25,6 +27,16 @@ namespace SameShore
         public bool HideMarker;
         /// <summary>Optional: the object to outline as "relevant" (otherwise the interactable closest to Target).</summary>
         public Func<GameObject> Focus;
+        /// <summary>"Skip Objective" allowed on this objective (default yes).</summary>
+        public bool Skippable = true;
+        /// <summary>Id of an objective this one cannot be done without (e.g. "Switch it on" needs "Take your
+        /// flashlight"). If that one is skipped while this one is still pending, this one is skipped with it.</summary>
+        public string Requires;
+        /// <summary>Optional: what the narrative needs when this objective is skipped (only relocations under a fade,
+        /// e.g. to the nest for the hatching; never the action itself).</summary>
+        public Action OnSkip;
+
+        public bool Resolved => State == ObjectiveState.Done || State == ObjectiveState.Skipped || State == ObjectiveState.Left;
 
         public ObjectiveState State { get; internal set; }
         public float StateChangedAt { get; internal set; }
@@ -49,6 +61,8 @@ namespace SameShore
         public event Action<Objective> Completed;
         public event Action<Objective> Reopened;
         public event Action<Objective, string> TipRequested;
+        /// <summary>An objective was skipped by the player (the list holds it and any that depended on it).</summary>
+        public event Action<Objective, List<Objective>> Skipped;
 
         readonly List<Objective> _list = new List<Objective>();
         ObjectiveHUD _hud;
@@ -84,6 +98,51 @@ namespace SameShore
 
         public Objective Get(string id) => _list.Find(o => o.Id == id);
         public bool IsDone(string id) => Get(id)?.State == ObjectiveState.Done;
+        public bool IsSkipped(string id) => Get(id)?.State == ObjectiveState.Skipped;
+        /// <summary>Done or skipped (or left behind): the director can move on.</summary>
+        public bool IsResolved(string id) { var o = Get(id); return o == null || o.Resolved; }
+        /// <summary>Every objective in the list is done or skipped.</summary>
+        public bool AllResolved => Running && _list.Count > 0 && _list.TrueForAll(o => o.Resolved);
+        public int SkippedCount => _list.FindAll(o => o.State == ObjectiveState.Skipped).Count;
+
+        /// <summary>The current objective can be skipped right now.</summary>
+        public bool CanSkipCurrent => Running && Current != null && Current.Skippable && Current.State == ObjectiveState.Pending;
+
+        /// <summary>
+        /// "Skip Objective": marks the current objective as skipped (never as done: no completion sound, no world change)
+        /// and, with it, the pending objectives that require it. The next pending one becomes current immediately.
+        /// Returns the skipped objective, or null if nothing could be skipped.
+        /// </summary>
+        public Objective SkipCurrent()
+        {
+            if (!CanSkipCurrent) return null;
+            var o = Current;
+            var all = new List<Objective> { o };
+            Set(o, ObjectiveState.Skipped);
+            // cascade: objectives that cannot happen without this one
+            bool more = true;
+            while (more)
+            {
+                more = false;
+                foreach (var x in _list)
+                {
+                    if (x.State != ObjectiveState.Pending || string.IsNullOrEmpty(x.Requires)) continue;
+                    var req = Get(x.Requires);
+                    if (req != null && req.State == ObjectiveState.Skipped) { Set(x, ObjectiveState.Skipped); all.Add(x); more = true; }
+                }
+            }
+            Current = _list.Find(x => x.State == ObjectiveState.Pending);
+            _hud.SetCurrent(Current, null);
+            _hud.Refresh(_list);
+            AudioOneShot.Play2D(SameShoreAssets.I.objectiveLeft, 0.4f);
+            foreach (var x in all)
+            {
+                try { x.OnSkip?.Invoke(); }
+                catch (Exception e) { Debug.LogWarning($"[SameShore] objective '{x.Id}' skip action failed: {e.Message}"); }
+            }
+            Skipped?.Invoke(o, all);
+            return o;
+        }
 
         /// <summary>The player moves on: everything still pending is marked as left behind.</summary>
         public void MarkPendingAsLeft()
@@ -110,7 +169,7 @@ namespace SameShore
             if (!Running) return;
             foreach (var o in _list)
             {
-                if (o.Check == null || o.State == ObjectiveState.Left) continue;
+                if (o.Check == null || o.State == ObjectiveState.Left || o.State == ObjectiveState.Skipped) continue;
                 bool done = SafeCheck(o);
                 if (done && o.State == ObjectiveState.Pending) Complete(o);
                 else if (!done && o.State == ObjectiveState.Done && !o.Sticky)

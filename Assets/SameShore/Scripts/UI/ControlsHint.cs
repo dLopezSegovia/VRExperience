@@ -29,9 +29,9 @@ namespace SameShore
             string a = XRInput.PrimaryName(h), b = XRInput.SecondaryName(h);
             if (one)
                 return $"<b>Stick up / down</b>   walk\n<b>Stick left / right</b>   turn\n<b>Grip</b>   grab · aim at far objects and grip\n" +
-                       $"<b>Trigger</b>   use what you hold\n<b>{a}</b>   torch on/off · take the photo\n<b>Stick click</b>   objectives\n<b>Hold {b}</b>   pause";
+                       $"<b>Trigger</b>   use what you hold\n<b>{a}</b>   torch on/off · take the photo\n<b>Stick click</b>   objectives\n<b>Hold stick click 4 s</b>   skip objective\n<b>Hold {b}</b>   pause";
             return "<b>Left stick</b>   walk\n<b>Right stick</b>   turn (30° steps)\n<b>Grip</b>   grab · aim at far objects and grip\n" +
-                   "<b>Trigger</b>   use what you hold\n<b>A / X</b>   torch on/off · take the photo\n<b>Stick click</b>   objectives\n<b>Menu ≡</b>  or  <b>hold B / Y</b>   pause";
+                   "<b>Trigger</b>   use what you hold\n<b>A / X</b>   torch on/off · take the photo\n<b>Stick click</b>   objectives\n<b>Hold stick click 4 s</b>   skip objective\n<b>Menu ≡</b>  or  <b>hold B / Y</b>   pause";
         }
 
         static string TurtleVR(bool one, Hand h)
@@ -39,30 +39,30 @@ namespace SameShore
             string a = XRInput.PrimaryName(h), b = XRInput.SecondaryName(h);
             if (one)
                 return $"<b>Stick forward</b>   crawl  ·  <b>back</b>   reverse\n<b>Stick left / right</b>   turn slowly\n<b>{a}</b>   sudden burst\n" +
-                       $"<b>Trigger</b>   bite, when close\n<b>Stick click</b>   objectives\n<b>Hold {b}</b>   pause";
+                       $"<b>Trigger</b>   bite, when close\n<b>Stick click</b>   objectives\n<b>Hold stick click 4 s</b>   skip objective\n<b>Hold {b}</b>   pause";
             return "<b>Stick forward</b>   crawl  ·  <b>back</b>   reverse\n<b>Stick left / right</b>   turn slowly\n<b>A / X</b>   sudden burst\n" +
-                   "<b>Trigger</b>   bite, when close\n<b>Stick click</b>   objectives\n<b>Menu ≡</b>  or  <b>hold B / Y</b>   pause";
+                   "<b>Trigger</b>   bite, when close\n<b>Stick click</b>   objectives\n<b>Hold stick click 4 s</b>   skip objective\n<b>Menu ≡</b>  or  <b>hold B / Y</b>   pause";
         }
 
         const string HumanDesk =
-            "<b>WASD</b>  walk   <b>Mouse</b>  look\n<b>E / left click</b>  grab, press, throw\n<b>F / right click</b>  use\n<b>H</b>  objectives   <b>Esc / P</b>  pause";
+            "<b>WASD</b>  walk   <b>Mouse</b>  look\n<b>E / left click</b>  grab, press, throw\n<b>F / right click</b>  use\n<b>H</b>  objectives   <b>Esc / P</b>  pause\n<b>Hold K 4 s</b>  skip objective";
         const string TurtleDesk =
-            "<b>W / S</b>  crawl   <b>A / D</b>  turn\n<b>Space</b>  burst   <b>E</b>  bite\n<b>H</b>  objectives   <b>Esc / P</b>  pause";
+            "<b>W / S</b>  crawl   <b>A / D</b>  turn\n<b>Space</b>  burst   <b>E</b>  bite\n<b>H</b>  objectives   <b>Esc / P</b>  pause\n<b>Hold K 4 s</b>  skip objective";
 
         void Build()
         {
-            _panel = UIPanel.Create("ControlsHint", new Vector2(0.62f, 0.46f), Distance, UITheme.PanelSoft);
+            _panel = UIPanel.Create("ControlsHint", new Vector2(0.62f, 0.5f), Distance, UITheme.PanelSoft);
             _panel.Follow.yawOffset = 35f;
             _panel.Follow.heightOffset = -0.12f;
             _panel.Follow.followAngle = 34f;
-            _title = _panel.AddText("CONTROLS", UITheme.FontFor(1.4f, Distance), new Vector2(0, 0.185f), new Vector2(0.56f, 0.05f), UITheme.Accent, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+            _title = _panel.AddText("CONTROLS", UITheme.FontFor(1.4f, Distance), new Vector2(0, 0.205f), new Vector2(0.56f, 0.05f), UITheme.Accent, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
             _title.characterSpacing = 4f;
             _title.textWrappingMode = TextWrappingModes.NoWrap;
             _title.enableAutoSizing = true;
             _title.fontSizeMax = UITheme.FontFor(1.4f, Distance);
             _title.fontSizeMin = UITheme.FontFor(1.0f, Distance);
-            _panel.AddRule(new Vector2(0, 0.155f), 0.56f, new Color(1, 1, 1, 0.16f), 0.003f);
-            _body = _panel.AddText("", UITheme.FontFor(1.55f, Distance), new Vector2(0, -0.035f), new Vector2(0.56f, 0.36f), UITheme.Body, FontStyles.Normal, TextAlignmentOptions.TopLeft);
+            _panel.AddRule(new Vector2(0, 0.175f), 0.56f, new Color(1, 1, 1, 0.16f), 0.003f);
+            _body = _panel.AddText("", UITheme.FontFor(1.55f, Distance), new Vector2(0, -0.035f), new Vector2(0.56f, 0.4f), UITheme.Body, FontStyles.Normal, TextAlignmentOptions.TopLeft);
             _body.lineSpacing = 10f;
         }
 

@@ -24,6 +24,7 @@ if (-not $SkipTests) {
     Step "test_late" "SameShore.EditorTools.SameShoreSmokeTest.Run" "late" $true
     Step "test_turtle" "SameShore.EditorTools.SameShoreSmokeTest.Run" "turtle" $true
     Step "test_human" "SameShore.EditorTools.SameShoreSmokeTest.Run" "human" $true
+    Step "test_skip" "SameShore.EditorTools.SameShoreSmokeTest.Run" "skip" $true
 }
 Step "build_pcvr" "SameShore.EditorTools.QABuild.BuildPcvrBatch" $null $false
 if ($Apk) { Step "build_apk" "SameShore.EditorTools.QABuild.BuildApkBatch" $null $false }
