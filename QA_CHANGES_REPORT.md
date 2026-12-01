@@ -3,7 +3,7 @@
 - **Rama:** `feature/qa-quest3-fixes`. Sale de `feature/visual-overhaul-quest3`, cuyo trabajo se conserva entero.
 - **Punto de restauración previo:** el tag **`restore/pre-qa-quest3`**. `git checkout restore/pre-qa-quest3` devuelve el proyecto exactamente al estado probado con el visor.
 - **Builds nuevas:** `Builds/PCVR_QA_Final/SameShore.exe` y `Builds/Quest3_QA_Final/SameShore.apk` (estado en el §6). Las builds anteriores (`Builds/PCVR`) no se han tocado.
-- **Actualización «Skip Objective» (§0):** misma rama, punto de restauración **`restore/pre-skip-objective`**. Builds previstas en `Builds/PCVR_Skip/` y `Builds/Quest3_Skip/` (pendientes, ver §0.6); las de `PCVR_QA_Final` y `Quest3_QA_Final` se conservan.
+- **Actualización «Skip Objective» (§0):** misma rama, punto de restauración **`restore/pre-skip-objective`**. Builds nuevas: `Builds/PCVR_Skip/SameShore.exe` y `Builds/Quest3_Skip/SameShore.apk` (§0.6); las de `PCVR_QA_Final` y `Quest3_QA_Final` se conservan.
 
 La escena sigue generándose desde código, como en el resto del proyecto: menú `Same Shore → Build Scene`. Todos los cambios están en los scripts y en el constructor, no en ediciones manuales de la escena. `Tools/QA/run_all.ps1` reconstruye la escena, pasa todas las pruebas automáticas y genera la build PCVR. Con `-Apk` genera además la APK.
 
@@ -95,19 +95,29 @@ gaviota, el ataque se detiene con el final, como al llegar al agua.
 - `ExperienceDirector`: disponibilidad (`SkipObjectiveAvailable`), las escenas avanzan cuando todo está hecho o saltado, mensajes según el estado real, desplazamientos, preparación de consecuencias para la tortuga, y los dos saltos de la tortuga.
 - `BeachLog`: lista de objetivos saltados y línea en el resumen. `ControlsHint`: línea nueva en la tarjeta de controles.
 
-### 0.6 Estado de las pruebas y de las builds de esta actualización
+### 0.6 Pruebas y builds de esta actualización
+
+Ejecución completa de `Tools/QA/run_all.ps1 -Apk` con el código nuevo (resumen en `Logs/QA_RunAll.txt`):
 
 | Ejecución | Resultado |
 |---|---|
-| Constructor + validador (escena regenerada con el código nuevo) | **VALIDATION OK**, sin errores de compilación |
-| `skip` (nuevo, `Tests/SkipTests.cs`): toda la Experiencia Completa saltando con el gesto real (K mantenida, mismo código que el clic del stick) | **61/62** en la primera ejecución completa. El único fallo era de la propia prueba: comprobaba `MusicPlayer.IsOn`, que en la fase de la tortuga controla la audición de la cría; se ha cambiado a `Wanted` (la música está encendida en la playa). Falta repetir la ejecución con esa corrección. |
-| `qa` (47 pruebas anteriores) con el código nuevo | **47/47** |
-| `late`, `turtle`, `human` (49 + 36 + 6 pruebas anteriores) | ⏳ **Sin ejecutar**: el pipeline completo (`run_all.ps1 -Apk`) se detuvo durante `late` porque el sistema se quedó sin memoria (lo paró el entorno, no un error de Unity ni de las pruebas). |
-| Build PCVR (`Builds/PCVR_Skip/`) y APK (`Builds/Quest3_Skip/`) | ⏳ **Sin generar** (el pipeline no llegó). Las builds anteriores siguen intactas. |
+| Constructor + validador (escena regenerada) | **VALIDATION OK** |
+| `qa` (anterior) | **47/47** |
+| `late` (anterior) | **49/49** |
+| `turtle` (anterior) | **36/36** |
+| `human` (anterior, incluye la opción de la pausa «Skip this activity») | **6/6** |
+| **Pruebas anteriores** | **138/138**: el comportamiento existente no cambia |
+| `skip` (nueva, `Tests/SkipTests.cs`) | **62/62** |
+| **Total** | **200/200** |
+| Build PCVR → `Builds/PCVR_Skip/SameShore.exe` | ✅ Correcta: 0 errores, 301 MB. Arranque de 45 s sin visor: Direct3D 11, **0 excepciones**, el proceso sigue vivo y OpenXR informa de que no hay visor (lo esperable). |
+| Build Quest 3 → `Builds/Quest3_Skip/SameShore.apk` | ✅ Correcta: 0 errores, 134 MB (Unity informa 1313 MB, que es el tamaño sin comprimir). |
 
-**Para completar:** cerrar aplicaciones que consuman mucha memoria y ejecutar
-`powershell -File Tools/QA/run_all.ps1 -Apk` (reconstruye, pasa los 5 escenarios, 138 + 62 comprobaciones, y genera
-las dos builds en las carpetas nuevas). El resumen queda en `Logs/QA_RunAll.txt`.
+Las builds anteriores (`Builds/PCVR`, `Builds/PCVR_QA_Final`, `Builds/Quest3_QA_Final`) no se han tocado. Tras la APK, la
+plataforma activa del proyecto se ha devuelto a Windows.
+
+En la primera ejecución de `skip`, una comprobación falló por un error de la propia prueba: miraba `MusicPlayer.IsOn`,
+que en la fase de la tortuga depende de la audición de la cría. Ahora mira `Wanted`, es decir, si la música está
+encendida en la playa.
 
 Lo que cubre la prueba `skip`: la píldora visible y legible (≥ 0,95°), que una pulsación corta o en pausa no salta, que
 mantener pulsado no encadena saltos, que cada objetivo saltado queda como «skipped» y no como hecho, que ninguna acción
@@ -237,7 +247,8 @@ resumen de la última ejecución: `Logs/QA_RunAll.txt`.
 | `turtle` (existente, adaptado) | Experiencia de la tortuga con la playa por defecto: cámara a 7,4–7,8 cm, límites, gaviotas, luces, música, hoyo, bolsa, gigante y flash, final, menú | **36/36** |
 | `human` (existente) | Todas las actividades saltables dejando su rastro, continuidad al Acto II | **6/6** |
 | **Total** | | **138/138** |
-| `skip` (nuevo, §0) | «Skip Objective» de principio a fin | 61/62 (ver §0.6) |
+| `skip` (nuevo, §0) | «Skip Objective» de principio a fin | **62/62** |
+| **Total con la actualización** | | **200/200** |
 
 Cambios en las pruebas antiguas (solo donde el comportamiento ha cambiado a propósito): el HUD ya no es un *Canvas*; el
 título es "REACH THE SHORE"; la foto exige disparo explícito; la bolsa se traga; el final incluye el alivio; el
@@ -287,13 +298,15 @@ Originales a tamaño completo: `Logs/QA_Views/` y `Logs/Views/`; "antes": `Logs/
 |---|---|---|
 | **PCVR** (Windows x64, Meta Horizon Link / Air Link, OpenXR, Direct3D 11, Single Pass Instanced) | `Builds/PCVR_QA_Final/SameShore.exe` | ✅ **Correcta**: 0 errores, 300 MB, 15,5 min. Arranque de 45 s sin visor: D3D11, 0 excepciones (detalle en el §4). |
 | **Quest 3 APK** (Android ARM64, IL2CPP, Vulkan, OpenXR, multiview, ASTC) | `Builds/Quest3_QA_Final/SameShore.apk` | ✅ **Correcta**: 0 errores, 134 MB, 15,3 min. El módulo Android, el SDK, el NDK y OpenJDK ya están instalados en 6000.6.4f1. |
+| **PCVR con «Skip Objective»** | `Builds/PCVR_Skip/SameShore.exe` | ✅ **Correcta** (§0.6). |
+| **Quest 3 APK con «Skip Objective»** | `Builds/Quest3_Skip/SameShore.apk` | ✅ **Correcta** (§0.6). |
 | Builds anteriores | `Builds/PCVR/` | Sin tocar. |
 
-**Probar con Link:** encender Meta Horizon Link (o Air Link) y ejecutar `Builds/PCVR_QA_Final/SameShore.exe`. El runtime
+**Probar con Link:** encender Meta Horizon Link (o Air Link) y ejecutar `Builds/PCVR_Skip/SameShore.exe` (la versión más reciente). El runtime
 OpenXR activo debe ser el de Meta: Meta Horizon Link → Ajustes → General → *OpenXR Runtime* → *Set Meta Horizon Link as
 active*.
 
-**Instalar la APK:** `adb install -r Builds/Quest3_QA_Final/SameShore.apk` (o con Meta Quest Developer Hub). Aparece en
+**Instalar la APK:** `adb install -r Builds/Quest3_Skip/SameShore.apk` (o con Meta Quest Developer Hub). Aparece en
 Biblioteca → Orígenes desconocidos.
 
 **Registros para la próxima sesión:** PC: `%USERPROFILE%\AppData\LocalLow\CSIM UPF\Same Shore\Player.log`. Quest:
